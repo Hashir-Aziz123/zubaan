@@ -9,7 +9,7 @@ Done on 2026-11-29:
 
 ## Next steps
 
-1. **vLLM baseline diagnosis** (open part of chunk 0). Notebook 17 ran (`reports/draft_trial/`): vLLM 0.34 runs our extended drafter and n-gram, and the n-gram replay matches vLLM's counters. But the no-drafter servers decoded about 3.4x slower per token than the same target with n-gram that drafts almost nothing, so no speedup from that run is used (`docs/decisions.md`, "chunk 0: vLLM half"). A short GPU run has to find a baseline that runs at normal speed before chunk 7 measures speedups; it can share a Kaggle session with chunk 3.
+1. **vLLM baseline diagnosis** (open part of chunk 0). Notebook 17 ran (`reports/draft_trial/`): vLLM 0.34 runs our extended drafter and n-gram, and the n-gram replay matches vLLM's counters. But the no-drafter servers decoded about 3.4x slower per token than the same target with n-gram that drafts almost nothing, so no speedup from that run is used (`docs/decisions.md`, "chunk 0: vLLM half"). **Run notebook 18** (`notebooks/18_vllm_baseline_check.ipynb`, pinned to `4618956`): GPU T4 x2, internet on, input = notebook 14's output, about 1.5 to 2 hours. It serves the Stage 4 target without a drafter in several variants (one setting at a time) with a GPU monitor, and if one fixes the speed, measures notebook 17's six setups again with it. Send back `vllm_baseline.zip`.
 2. Then chunks 3 to 8 in order (plan, "Chunks"). Chunk 3 (drafter continued pretraining, Kaggle) is next. Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15.
 
 Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide `docs/stage3-control-run.md`, about 10 Kaggle GPU hours, needs a new private Hub repo). Optional later Stage 4 data round (not a blocker).
@@ -42,7 +42,7 @@ Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide 
 ## Kaggle and Hub facts
 
 - Hub repos (private): `hashiraziz21/zubaan-qwen3-ckpt` (Stage 3), `hashiraziz21/zubaan-qwen3-tune-ckpt` (Stage 4) and its `-smoke` twin. Token only as a Kaggle secret.
-- Notebook pins: 17 `b240293`, 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
+- Notebook pins: 18 `4618956`, 17 `b240293`, 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
 - Notebook 07's output (`adapted/model/`) and notebook 14's output (`tuned/model/`, the Stage 4 model) must stay saved; later notebooks take them as inputs.
 - GPU notebooks need the accelerator set in Session options. vLLM notebooks need GPU T4 x2 and internet on.
 
@@ -59,7 +59,7 @@ Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide 
 - Read `CLAUDE.md`, `docs/roadmap.md` and `docs/decisions.md` first. Record each design decision and each result in `docs/decisions.md` with date and reason.
 - The author is not an Urdu speaker. Claude reads Urdu output and says so wherever that read is recorded.
 - When the author asks for a plan or an explanation, give only that and take no action. Explain in short, plain terms and say clearly when the author's help is needed.
-- `uv sync --group dev --extra audit --extra report --extra export --extra train` before working; `uv run pytest` (714 pass) and `uv run ruff check .` before saying a task is done. Run `ruff format` only on files you changed (it reformats old notebooks and Markdown code blocks).
+- `uv sync --group dev --extra audit --extra report --extra export --extra train` before working; `uv run pytest` (720 pass) and `uv run ruff check .` before saying a task is done. Run `ruff format` only on files you changed (it reformats old notebooks and Markdown code blocks).
 - Never load real models in default tests. Never push to Hugging Face or PyPI without asking. Do not restart a run the host stopped for memory without asking.
 - Gitignored: `reports/`, `data/`, `outputs/`, `tools/`. Use `newline="\n"` when writing from Python on Windows. No em dashes.
 - Notebooks: generators `notebooks/make_NN_notebook.py`; the user wants new notebooks rather than edits to old ones. Kaggle installs zubaan from a pinned commit, so push first and regenerate after. `make_14_notebook.py` takes `COMMIT HUB_REPO`; leaving out the second argument blanks the Hub repo.
