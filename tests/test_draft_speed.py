@@ -241,3 +241,56 @@ def test_setup_rows_and_ratios():
     assert ratios == {"stage4": 0.5, "stage4_draft": 0.75}
     md = rows_markdown(rows, ratios)
     assert "| stage4_draft | urd | 1 | 3.00 |" in md and "| stage4_draft | 0.750 |" in md
+
+
+def test_decode_rates_and_profile():
+    from zubaan.draft.speed import decode_rates, rate_profile
+
+    recs = [
+        {"completion_tokens": 101, "total_s": 2.5, "ttft_s": 0.5},  # 50 tokens/s
+        {"completion_tokens": 5, "total_s": 1.0, "ttft_s": 0.1},  # too short
+        {"completion_tokens": 41, "total_s": 2.1, "ttft_s": 0.1},  # 20 tokens/s
+        {"completion_tokens": 21, "total_s": 1.1, "ttft_s": 0.1},  # 20 tokens/s
+        {"completion_tokens": 21, "total_s": 1.1, "ttft_s": 0.1},  # 20 tokens/s
+    ]
+    assert decode_rates(recs) == pytest.approx([50.0, 20.0, 20.0, 20.0])
+    p = rate_profile(recs)
+    assert p["n"] == 4 and p["median"] == pytest.approx(20.0)
+    assert p["first_quarter"] == pytest.approx(50.0) and p["last_quarter"] == pytest.approx(20.0)
+    assert rate_profile([])["median"] is None
+
+
+def test_gpu_log_and_window():
+    from zubaan.draft.speed import gpu_window, parse_gpu_log
+
+    fields = ("clocks_sm", "temperature", "throttle")
+    text = "100.0, 1590, 60, 0x0000\n101.0, 585, 85, 0x0020\nbad line\n102.0, [N/A], 86, 0x0020\n"
+    samples = parse_gpu_log(text, fields)
+    assert len(samples) == 3 and samples[1]["clocks_sm"] == 585.0
+    assert samples[2]["clocks_sm"] == "[N/A]"
+    w = gpu_window(samples, 100.5, 102.0)
+    assert w["samples"] == 2 and w["clocks_sm"]["median"] == 585.0
+    assert w["temperature"]["max"] == 86.0 and w["throttle"] == ["0x0020"]
+    assert gpu_window(samples, 200, 300) == {"samples": 0}
+
+
+def test_diagnosis_markdown():
+    from zubaan.draft.speed import diagnosis_markdown
+
+    diag = {
+        "default": {
+            "measured": True,
+            "profile": {"median": 16.2, "first_quarter": 40.0, "last_quarter": 15.9},
+            "profile_eng": {"median": 16.0},
+            "ttft_median": 0.104,
+            "gpu": {
+                "clocks_sm": {"median": 585.0, "min": 585.0},
+                "temperature": {"max": 86.0},
+                "throttle": ["0x0020"],
+            },
+        },
+        "broken": {"measured": False},
+    }
+    md = diagnosis_markdown(diag)
+    assert "| default | yes | 16.2 | 40.0 | 15.9 | 16.0 | 0.104 | 585, 585 | 86 | 0x0020 |" in md
+    assert "| broken | no |" in md

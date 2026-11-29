@@ -561,3 +561,103 @@ def rows_markdown(rows: Sequence[dict], ratios: dict[str, float] | None = None) 
         "second compares setups with the same tokenizer only.\n"
     )
     return out
+
+
+# Diagnosing a slow server (notebook 18) ----------------------------------------------------
+
+
+def decode_rates(records: Sequence[dict], min_tokens: int = 16) -> list[float]:
+    """Tokens per second after the first token, per request, in the order the requests ran.
+
+    (completion tokens - 1) / (total seconds - seconds to first token). Requests shorter than
+    ``min_tokens`` are left out: their rate is mostly timing noise.
+    """
+    rates = []
+    for r in records:
+        n, total, ttft = r.get("completion_tokens"), r.get("total_s"), r.get("ttft_s")
+        if n is None or total is None or ttft is None or n < min_tokens or total <= ttft:
+            continue
+        rates.append((n - 1) / (total - ttft))
+    return rates
+
+
+def rate_profile(records: Sequence[dict], min_tokens: int = 16) -> dict:
+    """Median decode rate over a run, and over its first and last quarter (to see drift)."""
+    rates = decode_rates(records, min_tokens)
+    if not rates:
+        return {"n": 0, "median": None, "first_quarter": None, "last_quarter": None}
+    q = max(1, len(rates) // 4)
+    return {
+        "n": len(rates),
+        "median": statistics.median(rates),
+        "first_quarter": statistics.median(rates[:q]),
+        "last_quarter": statistics.median(rates[-q:]),
+    }
+
+
+def gpu_window(samples: Sequence[dict], start: float, end: float) -> dict:
+    """Summary of GPU monitor samples taken between ``start`` and ``end`` (epoch seconds).
+
+    Each sample is a dict with ``time`` and numeric fields such as ``clocks_sm``,
+    ``temperature``, ``power`` and ``utilization``, plus ``throttle`` (the active clock event
+    reasons as a hex mask string). Gives the median and minimum of each numeric field and every
+    throttle mask seen, so a run slowed by clocks shows up next to its speed.
+    """
+    inside = [s for s in samples if start <= s["time"] <= end]
+    out: dict = {"samples": len(inside)}
+    if not inside:
+        return out
+    for key in sorted({k for s in inside for k in s} - {"time", "throttle"}):
+        vals = [s[key] for s in inside if isinstance(s.get(key), (int, float))]
+        if vals:
+            out[key] = {"median": statistics.median(vals), "min": min(vals), "max": max(vals)}
+    out["throttle"] = sorted({s["throttle"] for s in inside if s.get("throttle")})
+    return out
+
+
+def parse_gpu_log(text: str, fields: Sequence[str]) -> list[dict]:
+    """Rows ``epoch,<fields...>`` written by the notebook's GPU monitor, as sample dicts.
+
+    Values that are not numbers (``[N/A]``, a hex throttle mask) are kept as strings.
+    """
+    samples = []
+    for line in text.splitlines():
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) != len(fields) + 1:
+            continue
+        try:
+            sample: dict = {"time": float(parts[0])}
+        except ValueError:
+            continue
+        for name, value in zip(fields, parts[1:], strict=True):
+            try:
+                sample[name] = float(value) if name != "throttle" else value
+            except ValueError:
+                sample[name] = value
+        samples.append(sample)
+    return samples
+
+
+def diagnosis_markdown(diag: dict[str, dict]) -> str:
+    """A Markdown table of notebook 18's server variants: speed, drift, clocks, throttling."""
+
+    def f(x, d=1):
+        return "" if x is None else f"{x:.{d}f}"
+
+    lines = [
+        "| Variant | Measured | Decode tokens/s (median) | First quarter | Last quarter "
+        "| English median | Time to first token (s) | SM clock MHz (median, min) "
+        "| Max temp C | Throttle masks |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |",
+    ]
+    for name, e in diag.items():
+        p, pe, g = e.get("profile") or {}, e.get("profile_eng") or {}, e.get("gpu") or {}
+        clock, temp = g.get("clocks_sm") or {}, g.get("temperature") or {}
+        lines.append(
+            f"| {name} | {'yes' if e.get('measured') else 'no'} | {f(p.get('median'))} "
+            f"| {f(p.get('first_quarter'))} | {f(p.get('last_quarter'))} | {f(pe.get('median'))} "
+            f"| {f(e.get('ttft_median'), 3)} "
+            f"| {f(clock.get('median'), 0)}, {f(clock.get('min'), 0)} | {f(temp.get('max'), 0)} "
+            f"| {' '.join(g.get('throttle') or [])} |"
+        )
+    return "\n".join(lines) + "\n"
