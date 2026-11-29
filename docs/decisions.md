@@ -514,3 +514,24 @@ Stage 4 is closed with its goal met: the model answers again with thinking on (6
 - **Cost:** about 15 Kaggle GPU hours against the 10 budgeted, mainly because generation used longer reply limits (7.2 hours instead of 3 to 5). The re-export ran on CPU.
 - **The Stage 4 model (`qwen3-1.7b-urdu-chat`) is the target for Stage 5.** Its tokenizer is the Stage 3 extended tokenizer, so the drafter plan is unchanged: a drafter must share it exactly. Thinking can stay on when serving it.
 - **Possible later rounds, not blockers:** worked thinking-off answers for reasoning prompts, the two pattern filters from the data review, a stronger Urdu teacher or a second checking pass, multi-turn data.
+
+## Stage 5: plan approved (2026-11-29)
+
+The author approved `docs/stage5-plan.md` (written 2026-11-28) with two changes. The eight decisions in the plan now hold:
+
+1. The target is the Stage 4 model (`qwen3-1.7b-urdu-chat`): notebook 14's merged folder for vLLM, the Q4_K_M GGUF for llama.cpp.
+2. The model drafter is Qwen3-0.6B extended with exactly the target's merges; `same_tokenizer` against the target is a hard gate.
+3. Two training phases for the drafter, measured after each: (a) the Stage 3 continued-pretraining recipe, (b) distillation on the Stage 4 model's own replies to the Stage 4 prompts.
+4. The distillation loss matches the target's next-token distribution (acceptance at a position is the sum of min(p_target, p_draft)); cross-entropy on the target's tokens is the baseline and fallback, chosen in the smoke run.
+5. The n-gram drafter is the runtimes' built-in prompt lookup; zubaan adds only an offline acceptance simulation.
+6. Teacher-forced acceptance compares drafters for the same target and tokenizer only; comparisons across tokenizers use measured words per second.
+7. Measurement texts are never trained on (FLORES devtest, the 60 chat-check prompts); distillation prompts are checked for near-copies.
+8. The drafter gets the lossless check instead of the chat check: it is never served alone, and greedy output of the target is unchanged. The Stage 4 model is not retrained.
+
+The five success checks of the plan are adopted unchanged. Budget about 10 to 12 Kaggle GPU hours, ceiling 15.
+
+**Changes to the plan:**
+
+- **Chunk 1 (drafter build) comes before chunk 0 (runtime trial).** The runtime trial needs an extended 0.6B as a stand-in drafter, and the old Stage 2 one has no chat template. Notebook 17 builds the stand-in by calling `zubaan draft build` against the real Stage 4 folder, instead of repeating the logic in the notebook.
+- **Distillation uses both T4s of a Kaggle session:** the drafter trains on one GPU, the frozen fp16 target runs on the other. This makes the distribution loss (decision 4) less likely to run out of memory at no extra GPU hours. It is a deliberate two-GPU setup in the sense of `CLAUDE.md`; what moves between the GPUs (hidden states or logits in chunks) is decided with the distillation code in chunk 5. One GPU with a chunked loss stays the fallback.
+

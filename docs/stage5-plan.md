@@ -1,6 +1,6 @@
 # Stage 5 plan: drafters for the Urdu model (speculative decoding)
 
-Draft, 2026-11-28, not yet approved. Decisions and results will be recorded in `docs/decisions.md`. Where this plan and a later decision differ, the decision holds.
+Written 2026-11-28, approved 2026-11-29 with two changes: chunk 1 runs before chunk 0, and distillation puts the frozen target on the second T4 (see `docs/decisions.md`, "Stage 5: plan approved"). Decisions and results will be recorded in `docs/decisions.md`. Where this plan and a later decision differ, the decision holds.
 
 ## Why this stage exists
 
@@ -97,9 +97,9 @@ Chunks 1, 2 and 5 run on the laptop; the n-gram drafter, GGUF export and the CPU
 
 `src/zubaan/draft/`: `build.py` (extend the drafter with the target's merges, reusing `extend/`), `distill.py` (data, distribution loss, training loop, merge), `ngram.py` (offline n-gram acceptance), `speed.py` (words per second with and without a drafter against a running server, the seed of the Stage 6 benchmark runner), `evaluate.py` (success checks). Acceptance on chat text extends `audit/acceptance.py`. CLI: `zubaan draft build | distill | merge | speed`, plus the extended `zubaan audit acceptance`. Configs in `config.py` and `configs/`. Notebooks continue from 17. Heavy dependencies stay lazy.
 
-## Status (2026-11-28)
+## Status
 
-- [ ] Plan approved by the author
+- [x] Plan approved by the author (2026-11-29)
 - [ ] Chunk 0: runtime trial and stock baseline
 - [ ] Chunk 1: drafter build
 - [ ] Chunk 2: acceptance on chat text, offline n-gram simulation
