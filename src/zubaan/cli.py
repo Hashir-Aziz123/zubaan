@@ -1056,6 +1056,43 @@ def draft_build(
     )
 
 
+@draft_app.command("speed")
+def draft_speed(
+    config: Annotated[Path, typer.Option("--config", exists=True, help="YAML with draft_speed:")],
+    label: Annotated[
+        Optional[str],  # noqa: UP045
+        typer.Option(help="Override draft_speed.label"),
+    ] = None,
+    out: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option(help="Override draft_speed.output"),
+    ] = None,
+) -> None:
+    """Words per second of one setup (greedy, one request at a time), Urdu and English."""
+    from zubaan.draft.speed import run_speed
+
+    cfg = _section(config, "draft_speed")
+    update = {k: v for k, v in (("label", label), ("output", out)) if v is not None}
+    cfg = cfg.model_copy(update=update)
+    result = run_speed(cfg, log=console.print)
+    table = Table(title=f"Speed: {result['label']}")
+    for col in ("replies", "n", "words/s", "decode words/s", "tokens/s", "draft accepted"):
+        table.add_column(col)
+    for name, g in result["summary"].items():
+        share = g.get("draft_accept_share")
+        table.add_row(
+            name,
+            str(g["n"]),
+            f"{g['words_per_second']:.2f}" if g["words_per_second"] else "-",
+            f"{g['decode_words_per_second']:.2f}" if g["decode_words_per_second"] else "-",
+            f"{g['tokens_per_second']:.2f}" if g["tokens_per_second"] else "-",
+            f"{share:.3f}" if share is not None else "-",
+        )
+    console.print(table)
+    console.print("tokens/s compares setups with the same tokenizer only.")
+    console.print(f"Saved {cfg.output}")
+
+
 @draft_app.command("check")
 def draft_check(
     drafter: Annotated[Path, typer.Option(exists=True, help="Drafter model folder")],

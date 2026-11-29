@@ -378,6 +378,35 @@ class DraftBuildConfig(BaseModel):
     seed: int = 0
 
 
+class DraftSpeedConfig(BaseModel):
+    """Words per second of one served setup, with or without a drafter (zubaan draft speed)."""
+
+    label: str = Field(description="Name of the setup in the results, e.g. stage4_ngram")
+    server_url: str = "http://127.0.0.1:8080"
+    model: str = Field(default="model", description="Served model name sent in each request")
+    gguf: Path | None = Field(
+        default=None,
+        description="Start llama-server on this target GGUF (else use a running server)",
+    )
+    draft_gguf: Path | None = Field(default=None, description="llama-server draft model (-md)")
+    spec_type: str | None = Field(
+        default=None, description="llama-server --spec-type (draft-simple, ngram-simple, ...)"
+    )
+    draft_max: int | None = Field(default=None, description="llama-server --spec-draft-n-max")
+    llama_cpp_dir: Path = Path("tools/llama.cpp-b12477")
+    llama_cpp_bin: Path | None = None
+    threads: int | None = None
+    ctx_size: int = 4096
+    prompts: Path | None = Field(default=None, description="Prompt set (default: chat check v1)")
+    per_lang: int | None = Field(
+        default=None, description="Use only the first N prompts of each reply language"
+    )
+    max_tokens: int = Field(default=256, ge=1)
+    enable_thinking: bool = False
+    warmup: int = Field(default=2, ge=0)
+    output: Path = Path("reports/draft_speed.json")
+
+
 class ProjectConfig(BaseModel):
     """Top-level config file: any section may be omitted."""
 
@@ -393,6 +422,7 @@ class ProjectConfig(BaseModel):
     tune_filter: TuneFilterConfig | None = None
     tune: TuneConfig | None = None
     draft_build: DraftBuildConfig | None = None
+    draft_speed: DraftSpeedConfig | None = None
 
 
 def load_config(path: str | Path) -> ProjectConfig:
