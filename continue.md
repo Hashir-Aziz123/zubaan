@@ -1,14 +1,18 @@
-# Where we left off (2026-11-28)
+# Where we left off (2026-11-29)
 
-Stages 1, 2, 3 and 4 are done. **Stage 4 (restore chat behavior) closed on 2026-11-28:** the chat-tuned model answers again with thinking on (60 of 60 prompts, Stage 3 13), replies to Urdu in Urdu, keeps the Stage 3 gains, and keeps that behavior as a 4-bit GGUF in llama.cpp and Ollama. Write-up: `docs/stage4-usage.md`. Report: `docs/reports/tokenizer-extension/` (Stage 4 section). Every decision and result: `docs/decisions.md`. **Stage 5 (drafters) is planned:** `docs/stage5-plan.md`, written 2026-11-28, not yet approved. To resume, tell Claude: "read continue.md and pick up from there".
+Stages 1 to 4 are done. **Stage 5 (drafters) is in progress:** the plan (`docs/stage5-plan.md`) was approved on 2026-11-29 with two changes (chunk 1 before chunk 0; distillation puts the frozen target on the second T4). Every decision and result: `docs/decisions.md`. To resume, tell Claude: "read continue.md and pick up from there".
+
+Done on 2026-11-29:
+- **Chunk 1, drafter build:** `zubaan draft build` / `zubaan draft check` (`draft/build.py`). The laptop drafter (`outputs/drafter/model`) has exactly the Stage 4 model's vocabulary (checked against the Stage 4 GGUF: 161,669 tokens, 161,387 merges, 0 differ). GGUF export in `outputs/drafter/export/` (parity 2,041/2,045, 0 real mismatches).
+- **Chunk 0, laptop half:** `zubaan draft speed` (`draft/speed.py`). llama-server runs the stand-in drafter on the extended vocabulary (needs `--spec-type draft-simple`; `-md` alone does nothing in b12477); lossless 6 of 6. Ollama 0.40.16 stores a `DRAFT` layer but does not use it.
 
 ## Next steps
 
-1. **Approve the Stage 5 plan** (`docs/stage5-plan.md`). The author reads it, especially "Decisions proposed" (8 items) and "Success checks" (5 items), and says yes or what to change. Then Claude records the approved decisions in `docs/decisions.md` (dated) and marks "Plan approved" in the plan's Status list.
-2. **Chunk 0, runtime trial** (Kaggle 2x T4, about 1 GPU hour): Claude writes notebook 17. It checks that vLLM 0.34 and llama-server can run speculative decoding with a separate draft model and with n-gram lookup on the extended vocabulary (the untrained extended Qwen3-0.6B as a stand-in drafter), checks Ollama drafter support, and measures the stock pair (Qwen3-0.6B drafting for Qwen3-1.7B) in words per second, Urdu and English, as the baseline. Chunks 1 and 2 (drafter build, acceptance on chat text, offline n-gram simulation) are laptop work and can be done before or alongside it.
+1. **Run notebook 17 on Kaggle** (`notebooks/17_draft_runtime_trial.ipynb`, pinned to `b240293`): GPU T4 x2, internet on, input = notebook 14's output. About 1 GPU hour. It rebuilds the drafter against the real Stage 4 folder and measures six vLLM setups (stock and Stage 4 target, each with no drafter, a draft model and n-gram). Send back `draft_trial.zip`. Claude then records the vLLM half of chunk 0 and closes it.
+2. **Chunk 2** (laptop): acceptance on chat text in `zubaan audit acceptance` and the offline n-gram simulation (`draft/ngram.py`). Can be done before notebook 17 returns.
 3. Then chunks 3 to 8 in order (plan, "Chunks"). Budget about 10 to 12 GPU hours, ceiling 15.
 
-Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide `docs/stage3-control-run.md`, about 10 Kaggle GPU hours, needs a new private Hub repo). Optional later Stage 4 data round (not a blocker): worked thinking-off answers for reasoning prompts, the two pattern filters from the data review, a stronger Urdu teacher or a second checking pass, multi-turn data.
+Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide `docs/stage3-control-run.md`, about 10 Kaggle GPU hours, needs a new private Hub repo). Optional later Stage 4 data round (not a blocker).
 
 ## Stage 5 in short (from the plan)
 
@@ -38,7 +42,7 @@ Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide 
 ## Kaggle and Hub facts
 
 - Hub repos (private): `hashiraziz21/zubaan-qwen3-ckpt` (Stage 3), `hashiraziz21/zubaan-qwen3-tune-ckpt` (Stage 4) and its `-smoke` twin. Token only as a Kaggle secret.
-- Notebook pins: 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
+- Notebook pins: 17 `b240293`, 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
 - Notebook 07's output (`adapted/model/`) and notebook 14's output (`tuned/model/`, the Stage 4 model) must stay saved; later notebooks take them as inputs.
 - GPU notebooks need the accelerator set in Session options. vLLM notebooks need GPU T4 x2 and internet on.
 
@@ -55,7 +59,7 @@ Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide 
 - Read `CLAUDE.md`, `docs/roadmap.md` and `docs/decisions.md` first. Record each design decision and each result in `docs/decisions.md` with date and reason.
 - The author is not an Urdu speaker. Claude reads Urdu output and says so wherever that read is recorded.
 - When the author asks for a plan or an explanation, give only that and take no action. Explain in short, plain terms and say clearly when the author's help is needed.
-- `uv sync --group dev --extra audit --extra report --extra export --extra train` before working; `uv run pytest` (666 pass) and `uv run ruff check .` before saying a task is done. Run `ruff format` only on files you changed (it reformats old notebooks and Markdown code blocks).
+- `uv sync --group dev --extra audit --extra report --extra export --extra train` before working; `uv run pytest` (690 pass) and `uv run ruff check .` before saying a task is done. Run `ruff format` only on files you changed (it reformats old notebooks and Markdown code blocks).
 - Never load real models in default tests. Never push to Hugging Face or PyPI without asking. Do not restart a run the host stopped for memory without asking.
 - Gitignored: `reports/`, `data/`, `outputs/`, `tools/`. Use `newline="\n"` when writing from Python on Windows. No em dashes.
 - Notebooks: generators `notebooks/make_NN_notebook.py`; the user wants new notebooks rather than edits to old ones. Kaggle installs zubaan from a pinned commit, so push first and regenerate after. `make_14_notebook.py` takes `COMMIT HUB_REPO`; leaving out the second argument blanks the Hub repo.

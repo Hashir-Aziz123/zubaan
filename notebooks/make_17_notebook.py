@@ -101,6 +101,7 @@ print("OK: the stand-in drafter shares the target's vocabulary")
 """
 
 SERVER = """
+import contextlib
 import signal
 import time
 import urllib.request
@@ -140,10 +141,8 @@ def start_server(cmd, served, log):
 def stop_server(proc):
     # The whole process group, even if the main process already exited: vLLM's engine process
     # can outlive it and keep the GPU memory.
-    try:
+    with contextlib.suppress(ProcessLookupError):
         os.killpg(proc.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
     for _ in range(60):
         time.sleep(5)
         if proc.poll() is not None and gpu_used_mb()[0] < 1000:
