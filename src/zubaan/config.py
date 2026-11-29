@@ -360,6 +360,24 @@ class TuneConfig(BaseModel):
     merged_dtype: str = "bfloat16"
 
 
+class DraftBuildConfig(BaseModel):
+    """Extend a small model with the target's merges so it can draft for it (zubaan draft build)."""
+
+    drafter_base: str = Field(
+        default="Qwen/Qwen3-0.6B", description="Drafter's base model (HF repo id or local folder)"
+    )
+    target: str = Field(
+        description="Target model folder (or its tokenizer folder): the drafter copies its merges"
+    )
+    output_dir: Path = Path("outputs/drafter/model")
+    init_method: str = Field(default="mean", description="mean | random")
+    model_dtype: str = Field(default="bfloat16", description="dtype of the saved drafter")
+    device: str = "cpu"
+    eval_urdu: Path = Path("data/flores_urd.txt")
+    eval_english: Path = Path("data/flores_eng.txt")
+    seed: int = 0
+
+
 class ProjectConfig(BaseModel):
     """Top-level config file: any section may be omitted."""
 
@@ -374,6 +392,7 @@ class ProjectConfig(BaseModel):
     chat_check: ChatCheckConfig | None = None
     tune_filter: TuneFilterConfig | None = None
     tune: TuneConfig | None = None
+    draft_build: DraftBuildConfig | None = None
 
 
 def load_config(path: str | Path) -> ProjectConfig:

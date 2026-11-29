@@ -1,7 +1,8 @@
-"""Stage 5: drafters that share the extended vocabulary.
+"""Stage 5: drafters that share the extended vocabulary (plan: docs/stage5-plan.md).
 
-Planned modules:
-- distill.py: extend a small model with the same tokenizer, then distill it on the
-  adapted target's outputs (top-k logprob KL).
-- ngram.py: a cheap n-gram drafter built from target-language text.
+- build.py: extend a small model with the target's own merges, and the drafter gate
+  (same tokenizer and embedding rows as the target).
+
+Planned: distill.py (distillation on the target's replies), ngram.py (offline n-gram acceptance),
+speed.py (words per second with and without a drafter), evaluate.py (success checks).
 """

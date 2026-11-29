@@ -39,6 +39,10 @@ adapt_app = typer.Typer(
 app.add_typer(adapt_app, name="adapt")
 tune_app = typer.Typer(help="Stage 4: restore chat behavior.", no_args_is_help=True)
 app.add_typer(tune_app, name="tune")
+draft_app = typer.Typer(
+    help="Stage 5: drafters that share the extended vocabulary.", no_args_is_help=True
+)
+app.add_typer(draft_app, name="draft")
 
 console = Console()
 
@@ -1019,10 +1023,53 @@ def adapt_eval(
     console.print(f"Saved {output}")
 
 
-@app.command()
-def draft() -> None:
-    """Build drafters that share the extended vocabulary."""
-    _planned(5, "draft model distillation and n-gram drafter")
+@draft_app.command("build")
+def draft_build(
+    config: Annotated[Path, typer.Option("--config", exists=True, help="YAML with draft_build:")],
+    target: Annotated[
+        Optional[str],  # noqa: UP045
+        typer.Option(help="Override draft_build.target (target model or tokenizer folder)"),
+    ] = None,
+    out: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option(help="Override draft_build.output_dir"),
+    ] = None,
+    json_out: Annotated[bool, typer.Option("--json", help="Print the summary as JSON")] = False,
+) -> None:
+    """Extend the drafter's base model with the target's merges, save it and check it.
+
+    Needs the drafter's weights. The new rows are initialized, not trained.
+    """
+    from zubaan.draft.build import build_drafter
+
+    cfg = _section(config, "draft_build")
+    update = {k: v for k, v in (("target", target), ("output_dir", out)) if v is not None}
+    cfg = cfg.model_copy(update=update)
+    summary = build_drafter(cfg, log=(lambda s: None) if json_out else console.print)
+    if json_out:
+        typer.echo(json.dumps(summary, indent=2, ensure_ascii=False))
+        return
+    gate = summary["gate"]
+    console.print(
+        f"Saved the drafter to {summary['model_dir']}: vocabulary {gate['vocab_size']:,}, "
+        f"same tokenizer as the target, chat template matches: {gate['chat_template_matches']}."
+    )
+
+
+@draft_app.command("check")
+def draft_check(
+    drafter: Annotated[Path, typer.Option(exists=True, help="Drafter model folder")],
+    target: Annotated[str, typer.Option(help="Target model folder or Hub repo id")],
+) -> None:
+    """The drafter gate: same tokenizer and same embedding rows as the target, or exit 1."""
+    from zubaan.draft.build import check_drafter_matches_target
+
+    try:
+        gate = check_drafter_matches_target(drafter, target)
+    except ValueError as e:
+        console.print(f"[red]FAIL[/] {e}")
+        raise typer.Exit(code=1) from None
+    typer.echo(json.dumps(gate, indent=2))
 
 
 def _export_config(config: Path, model_dir: Path | None):

@@ -101,7 +101,7 @@ Chunks 1, 2 and 5 run on the laptop; the n-gram drafter, GGUF export and the CPU
 
 - [x] Plan approved by the author (2026-11-29)
 - [ ] Chunk 0: runtime trial and stock baseline
-- [ ] Chunk 1: drafter build
+- [x] Chunk 1: drafter build (2026-11-29, done before chunk 0)
 - [ ] Chunk 2: acceptance on chat text, offline n-gram simulation
 - [ ] Chunk 3: drafter continued pretraining
 - [ ] Chunk 4: distillation data

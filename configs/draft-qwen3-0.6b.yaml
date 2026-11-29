@@ -1,0 +1,15 @@
+# Stage 5 chunk 1: a Qwen3-0.6B drafter with exactly the target's 10,000 Urdu merges.
+#   uv run zubaan draft build --config configs/draft-qwen3-0.6b.yaml
+#   uv run zubaan draft check --drafter outputs/drafter/model --target <target folder>
+# On the laptop the target is the Stage 3 extended tokenizer folder (the Stage 4 model uses the
+# same tokenizer). On Kaggle pass --target with notebook 14's merged model folder, so the gate
+# also compares embedding rows. The new rows are initialized, not trained.
+
+draft_build:
+  drafter_base: Qwen/Qwen3-0.6B
+  target: outputs/extend/tokenizer
+  output_dir: outputs/drafter/model
+  init_method: mean
+  model_dtype: bfloat16
+  eval_urdu: data/flores_urd.txt
+  eval_english: data/flores_eng.txt
