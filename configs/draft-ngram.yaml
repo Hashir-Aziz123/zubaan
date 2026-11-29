@@ -1,0 +1,24 @@
+# Stage 5 chunk 2: n-gram drafters replayed offline on the target's own chat replies.
+#   uv run zubaan draft ngram --config configs/draft-ngram.yaml
+#   uv run zubaan draft ngram --config configs/draft-ngram.yaml \
+#       --chat reports/tune_eval/chat_check_base.json --tokenizer Qwen/Qwen3-1.7B \
+#       --out reports/draft_ngram/base.json
+# The replies are notebook 15's chat check (greedy, 60 prompts, thinking on and off). The Stage 4
+# model shares the drafter folder's tokenizer and chat template. Only the tokenizer is loaded.
+# The first entry of each kind is the setting the runtime trial uses; the rest are candidates
+# for chunk 7.
+
+draft_ngram:
+  chat: reports/tune_eval/chat_check_stage4.json
+  tokenizer: outputs/drafter/model
+  output: reports/draft_ngram/stage4.json
+  drafters:
+    - {name: vllm_n2-4_k3, kind: vllm, n_min: 2, n_max: 4, k: 3}
+    - {name: vllm_n1-3_k3, kind: vllm, n_min: 1, n_max: 3, k: 3}
+    - {name: vllm_n2-4_k5, kind: vllm, n_min: 2, n_max: 4, k: 5}
+    - {name: vllm_n3-5_k5, kind: vllm, n_min: 3, n_max: 5, k: 5}
+    - {name: vllm_n2-4_k8, kind: vllm, n_min: 2, n_max: 4, k: 8}
+    - {name: llama_simple_n12_m48, kind: llama_simple, n_min: 12, n_max: 12, k: 48}
+    - {name: llama_simple_n4_m16, kind: llama_simple, n_min: 4, n_max: 4, k: 16}
+    - {name: llama_simple_n3_m8, kind: llama_simple, n_min: 3, n_max: 3, k: 8}
+    - {name: llama_simple_n2_m4, kind: llama_simple, n_min: 2, n_max: 2, k: 4}

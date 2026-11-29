@@ -110,6 +110,13 @@ def audit_fertility(
         Optional[Path],  # noqa: UP045
         typer.Option("--reference", "-r", exists=True, help="Parallel reference-language file"),
     ] = None,
+    chat: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option(
+            exists=True,
+            help="Chat check result of the target: measure on its replies instead of a corpus",
+        ),
+    ] = None,
     max_texts: Annotated[
         Optional[int],  # noqa: UP045
         typer.Option(help="Use only the first N lines"),
@@ -192,6 +199,13 @@ def audit_compare(
     reference: Annotated[
         Optional[Path],  # noqa: UP045
         typer.Option("--reference", "-r", exists=True, help="Parallel reference-language file"),
+    ] = None,
+    chat: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option(
+            exists=True,
+            help="Chat check result of the target: measure on its replies instead of a corpus",
+        ),
     ] = None,
     max_texts: Annotated[
         Optional[int],  # noqa: UP045
@@ -399,6 +413,13 @@ def audit_acceptance(
         Optional[Path],  # noqa: UP045
         typer.Option("--reference", "-r", exists=True, help="Parallel reference-language file"),
     ] = None,
+    chat: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option(
+            exists=True,
+            help="Chat check result of the target: measure on its replies instead of a corpus",
+        ),
+    ] = None,
     max_texts: Annotated[
         Optional[int],  # noqa: UP045
         typer.Option(help="Use only the first N lines of each file"),
@@ -434,6 +455,7 @@ def audit_acceptance(
         "target": target,
         "corpus": corpus,
         "reference_corpus": reference,
+        "chat": chat,
         "max_texts": max_texts,
         "dtype": dtype,
         "device": device,
@@ -441,9 +463,15 @@ def audit_acceptance(
         "output": out,
     }
     values.update({k: v for k, v in flags.items() if v is not None})
-    if not {"draft", "target", "corpus"} <= values.keys():
-        raise typer.BadParameter("give --draft, --target and --corpus, or a --config")
-    cfg = AcceptanceConfig.model_validate(values)
+    if not {"draft", "target"} <= values.keys() or not (values.get("corpus") or values.get("chat")):
+        raise typer.BadParameter("give --draft, --target and --corpus or --chat, or a --config")
+    try:
+        cfg = AcceptanceConfig.model_validate(values)
+    except ValueError as e:
+        raise typer.BadParameter(str(e)) from e
+    if cfg.chat is not None:
+        _chat_acceptance(cfg)
+        return
 
     from zubaan.audit.acceptance import best_speedup
     from zubaan.audit.acceptance_lm import acceptance_report
@@ -492,6 +520,60 @@ def audit_acceptance(
     console.print(table)
     cost = next(iter(result["languages"].values()))["draft_cost"]
     console.print(f"Best of 1 to 6 drafted tokens, c = {cost:.2f}; modelled, not measured.")
+    console.print(f"Saved {cfg.output}")
+
+
+def _chat_acceptance(cfg) -> None:
+    """``audit acceptance --chat``: acceptance on the target's own replies (see the command)."""
+    from zubaan.audit.acceptance_lm import chat_acceptance_report
+    from zubaan.audit.chat_text import load_chat_result
+
+    def progress(n: int, total: int) -> None:
+        if n == total or n % 10 == 0:
+            console.print(f"  {n}/{total} replies")
+
+    result = chat_acceptance_report(
+        cfg.draft,
+        cfg.target,
+        load_chat_result(cfg.chat),
+        prompts_path=cfg.prompts,
+        dtype=cfg.dtype,
+        device=cfg.device,
+        mode=cfg.mode,
+        chunk_size=cfg.chunk_size,
+        draft_cost=cfg.draft_cost,
+        on_text=progress,
+    )
+    result["chat"] = str(cfg.chat)
+    result["provenance"] = run_metadata([cfg.draft, cfg.target])
+    write_json(result, cfg.output)
+    table = Table(title=f"Acceptance on chat replies: draft {cfg.draft}, target {cfg.target}")
+    for col in ("Lang", "Think", "Part", "Replies", "Texts", "Positions", "alpha", "95% CI"):
+        table.add_column(col)
+    for col in ("Target = text", "Best k", "Tokens/pass", "Speedup"):
+        table.add_column(col, justify="right")
+    for r in result["rows"]:
+        best = max(r["greedy_draft"], key=lambda g: g["modelled_speedup"])
+        table.add_row(
+            r["lang"],
+            "on" if r["thinking"] else "off",
+            r["part"],
+            r["replies"],
+            str(r["n_texts"]),
+            str(r["n_positions"]),
+            f"{r['alpha']:.3f}",
+            f"[{r['alpha_ci_low']:.3f}, {r['alpha_ci_high']:.3f}]",
+            f"{r['target_hit']:.3f}",
+            str(best["k"]),
+            f"{best['tokens_per_pass']:.2f}",
+            f"{best['modelled_speedup']:.2f}x",
+        )
+    console.print(table)
+    console.print(
+        f"Greedy replay on the target's replies, c = {result['draft_cost']:.2f}; modelled, not "
+        "measured. 'Target = text' is the share of positions where the target's top token is the "
+        "reply's token (1.0 means the replay is exact)."
+    )
     console.print(f"Saved {cfg.output}")
 
 
@@ -1091,6 +1173,62 @@ def draft_speed(
     console.print(table)
     console.print("tokens/s compares setups with the same tokenizer only.")
     console.print(f"Saved {cfg.output}")
+
+
+@draft_app.command("ngram")
+def draft_ngram(
+    chat: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option(exists=True, help="Chat check result of the target (zubaan tune check JSON)"),
+    ] = None,
+    tokenizer: Annotated[
+        Optional[str],  # noqa: UP045
+        typer.Option(help="The target's tokenizer: model folder or repo id"),
+    ] = None,
+    out: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option("--out", help="Where to save the JSON (Markdown goes next to it)"),
+    ] = None,
+    config: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option("--config", exists=True, help="YAML with draft_ngram:"),
+    ] = None,
+) -> None:
+    """Replay n-gram drafters (vLLM and llama.cpp lookups) on the target's own chat replies.
+
+    Greedy decoding replayed offline: tokens per target pass and acceptance, per reply language,
+    thinking setting and part. No model is run; only the tokenizer is needed.
+    """
+    from zubaan.config import DraftNgramConfig
+    from zubaan.draft.ngram import run_ngram
+
+    cfg = _section(config, "draft_ngram")
+    values = cfg.model_dump() if cfg else {}
+    flags = {"chat": chat, "tokenizer": tokenizer, "output": out}
+    values.update({k: v for k, v in flags.items() if v is not None})
+    if not {"chat", "tokenizer"} <= values.keys():
+        raise typer.BadParameter("give --chat and --tokenizer, or a --config")
+    try:
+        result = run_ngram(DraftNgramConfig.model_validate(values), log=console.print)
+    except ValueError as e:
+        raise typer.BadParameter(str(e)) from e
+    table = Table(title=f"N-gram drafters on {result['chat']}")
+    cols = ("Lang", "Think", "Part", "Replies", "Drafter", "Tokens/pass", "Accept", "Words/pass")
+    for col in cols:
+        table.add_column(col)
+    for r in result["rows"]:
+        table.add_row(
+            r["lang"],
+            "on" if r["thinking"] else "off",
+            r["part"],
+            r["replies"],
+            r["drafter"],
+            f"{r['tokens_per_pass']:.3f}",
+            "-" if r["acceptance"] is None else f"{r['acceptance']:.3f}",
+            f"{r['words_per_pass']:.3f}" if "words_per_pass" in r else "-",
+        )
+    console.print(table)
+    console.print("Tokens per pass is an upper bound on the speedup in tokens (drafting is free).")
 
 
 @draft_app.command("check")

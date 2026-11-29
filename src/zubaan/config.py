@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class AuditConfig(BaseModel):
@@ -30,8 +30,18 @@ class CompareConfig(BaseModel):
 class AcceptanceConfig(BaseModel):
     draft: str = Field(description="Draft (small) model repo id or path")
     target: str = Field(description="Target (verifier) model; must share the draft's vocabulary")
-    corpus: Path = Field(description="Target-language file, one text per line")
+    corpus: Path | None = Field(
+        default=None, description="Target-language file, one text per line (or give chat)"
+    )
     reference_corpus: Path | None = Field(default=None, description="Parallel reference file")
+    chat: Path | None = Field(
+        default=None,
+        description="Chat check result of the target (zubaan tune check JSON): measure on its "
+        "replies, reply tokens only, instead of a corpus",
+    )
+    prompts: Path | None = Field(
+        default=None, description="Prompt file the chat check used (default: chat check v1)"
+    )
     target_lang: str = "urd"
     reference_lang: str = "eng"
     normalize: bool = True
@@ -44,6 +54,12 @@ class AcceptanceConfig(BaseModel):
         default=None, description="Draft step time / target step time; None = parameter ratio"
     )
     output: Path = Path("reports/acceptance.json")
+
+    @model_validator(mode="after")
+    def _one_source(self) -> AcceptanceConfig:
+        if (self.corpus is None) == (self.chat is None):
+            raise ValueError("give exactly one of corpus and chat")
+        return self
 
 
 class UrduCorpusConfig(BaseModel):
@@ -407,6 +423,34 @@ class DraftSpeedConfig(BaseModel):
     output: Path = Path("reports/draft_speed.json")
 
 
+class NgramDrafterSpec(BaseModel):
+    """One n-gram drafter setting for the offline replay (see ``draft.ngram``)."""
+
+    name: str
+    kind: str = Field(description="vllm (prompt lookup) or llama_simple (ngram-simple)")
+    n_min: int = Field(ge=1, description="Shortest n-gram (vLLM prompt_lookup_min)")
+    n_max: int = Field(ge=1, description="Longest n-gram (vLLM prompt_lookup_max)")
+    k: int = Field(ge=1, description="Most tokens drafted per step")
+
+
+def _default_ngram_drafters() -> list[NgramDrafterSpec]:
+    from dataclasses import asdict
+
+    from zubaan.draft.ngram import DEFAULT_DRAFTERS
+
+    return [NgramDrafterSpec(**asdict(d)) for d in DEFAULT_DRAFTERS]
+
+
+class DraftNgramConfig(BaseModel):
+    """N-gram drafters replayed on the target's chat replies (zubaan draft ngram)."""
+
+    chat: Path = Field(description="Chat check result of the target (zubaan tune check JSON)")
+    tokenizer: str = Field(description="The target's tokenizer: model folder or repo id")
+    prompts: Path | None = Field(default=None, description="Prompt file (default: chat check v1)")
+    drafters: list[NgramDrafterSpec] = Field(default_factory=_default_ngram_drafters)
+    output: Path = Path("reports/draft_ngram.json")
+
+
 class ProjectConfig(BaseModel):
     """Top-level config file: any section may be omitted."""
 
@@ -423,6 +467,7 @@ class ProjectConfig(BaseModel):
     tune: TuneConfig | None = None
     draft_build: DraftBuildConfig | None = None
     draft_speed: DraftSpeedConfig | None = None
+    draft_ngram: DraftNgramConfig | None = None
 
 
 def load_config(path: str | Path) -> ProjectConfig:
