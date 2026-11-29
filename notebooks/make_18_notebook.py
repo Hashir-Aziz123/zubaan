@@ -43,15 +43,15 @@ n3, n4, n16, n17 = (
 )
 md, code = n3.md, n3.code
 
-CHECK_CODE = n17.CHECK_CODE.replace(
-    "import zubaan.draft.speed  # noqa: F401",
-    "from zubaan.draft.speed import diagnosis_markdown, rate_profile  # noqa: F401  (in this commit)",
-)
-assert "diagnosis_markdown" in CHECK_CODE, "notebook 17's check cell changed"
+CHECK_CODE = n17.CHECK_CODE
+assert "zubaan.draft.speed" in CHECK_CODE, "notebook 17's check cell changed"
 
 SETTINGS = """
 from pathlib import Path
 
+import zubaan.draft.speed
+
+assert hasattr(zubaan.draft.speed, "diagnosis_markdown"), "the installed zubaan is older than this notebook"
 OUT = Path("/kaggle/working/vllm_baseline")
 OUT.mkdir(parents=True, exist_ok=True)
 STOCK_TARGET, STOCK_DRAFT = "Qwen/Qwen3-1.7B", "Qwen/Qwen3-0.6B"
@@ -91,7 +91,7 @@ script = (
 )
 with open(OUT / "gpu.csv", "a") as monitor_out:
     MONITOR_PROC = subprocess.Popen(["bash", "-c", script], stdout=monitor_out, stderr=subprocess.DEVNULL, start_new_session=True)
-print("CPUs:", os.cpu_count(), "|", open("/proc/meminfo").readline().strip())
+print("CPUs:", os.cpu_count(), "|", Path("/proc/meminfo").read_text().splitlines()[0])
 print(subprocess.run(["nvidia-smi", "-q", "-d", "CLOCK,PERFORMANCE,POWER,TEMPERATURE", "-i", "0"], capture_output=True, text=True).stdout[:4000])
 """
 
@@ -142,7 +142,13 @@ DIAGNOSE = """
 import statistics
 
 from zubaan.config import DraftSpeedConfig
-from zubaan.draft.speed import diagnosis_markdown, gpu_window, parse_gpu_log, rate_profile, run_speed
+from zubaan.draft.speed import (
+    diagnosis_markdown,
+    gpu_window,
+    parse_gpu_log,
+    rate_profile,
+    run_speed,
+)
 
 
 def gpu_samples():

@@ -36,7 +36,7 @@ def test_cells_compile_and_pin_the_commit(nb18):
     nb = nb18.build("abc1234")
     cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
     assert any('COMMIT = "abc1234"' in c for c in cells)
-    assert any("diagnosis_markdown" in c and "import" in c for c in cells)
+    assert any('hasattr(zubaan.draft.speed, "diagnosis_markdown")' in c for c in cells)
     assert any("extra_env=None" in c for c in cells)
     for i, src in enumerate(cells):
         py = "\n".join(re.sub(r"^(\s*)!.*", r"\1pass", line) for line in src.splitlines())
