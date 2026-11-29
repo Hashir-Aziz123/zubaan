@@ -541,3 +541,21 @@ The five success checks of the plan are adopted unchanged. Budget about 10 to 12
 - **The drafter gate** (`check_drafter_matches_target`, `zubaan draft check`, success check 2): the two `tokenizer.json` files must tokenize identically (`same_tokenizer`) and, when the target folder has a `config.json`, both models must have the same embedding rows. A different chat template is reported, not an error, because drafting never applies it.
 - **Laptop build** (Qwen3-0.6B from the Hub, target `outputs/extend/tokenizer`, the Stage 3 extended tokenizer; 36 seconds on the CPU): 10,000 merges, 161,669 ids and embedding rows, English tokenization unchanged on 1,012 FLORES sentences, Urdu round-trips on 1,012, chat template matches. Saved to `outputs/drafter/model` (gitignored).
 - **Checked against the real target:** the drafter's ids and merges were compared with the vocabulary inside the Stage 4 Q4_K_M GGUF (`outputs/adapted-export/qwen3-1.7b-urdu-chat-Q4_K_M.gguf`, read with llama.cpp b12477's `gguf-py`): 161,669 tokens, 0 differ; 161,387 merges, identical; pre-tokenizer `qwen2`. On Kaggle, notebook 17 rebuilds the drafter with `--target` set to notebook 14's merged folder, which adds the embedding-row comparison.
+
+## Stage 5, chunk 0: laptop half of the runtime trial (2026-11-29)
+
+The llama.cpp and Ollama parts of the runtime trial need no GPU, so they ran on the laptop (8 GB RAM, 8 logical CPUs, Windows 10, llama.cpp b12477 prebuilt CPU binaries, Ollama 0.40.16 portable). The vLLM part is notebook 17.
+
+- **`zubaan draft speed`** (`draft/speed.py`): greedy, thinking off, one request at a time, each reply streamed and timed. Words per second = answer words / request seconds, per reply language (also after the first token, and tokens per second for same-tokenizer comparisons only). Prompts: the chat-check v1 prompts that have a reply language (39 Urdu, 19 English; the two without one are left out). It keeps llama-server's `draft_n` and `draft_n_accepted`, and reads vLLM's `spec_decode` Prometheus counters before and after each language's pass (they cover the whole server, so Urdu and English run as separate passes). The lossless check is `compare_outputs`.
+- **Drafter GGUF** (`configs/export-drafter-0.6b.yaml`, `zubaan export gguf`): parity 2,041 of 2,045 texts identical, 4 differ only because the text is not NFC, 0 real mismatches (the same as the target). Q8_0 650 MB, Q4_K_M 405 MB, Urdu imatrix.
+- **llama-server with a separate draft model works on the extended vocabulary.** In b12477, `-md` alone loads the draft model but does not use it ("no implementations specified for speculative decoding"); `--spec-type draft-simple` is needed. `zubaan` passes it whenever a draft GGUF is given.
+- **Smoke measurement** (Stage 4 Q4_K_M target, untrained extended 0.6B Q8_0 as stand-in drafter, 3 draft tokens by default, 3 Urdu and 3 English factual prompts, at most 128 tokens; the replies are short, 6 to 19 words, so these numbers only show that the setups run):
+
+| Setup | Urdu words/s | English words/s | Draft tokens accepted (Urdu, English) | Replies identical to no drafter |
+| --- | ---: | ---: | --- | --- |
+| no drafter | 7.79 | 7.87 | | |
+| stand-in drafter | 2.54 | 5.21 | 0.029, 0.529 | 6 of 6 |
+| `ngram-simple` (defaults) | 7.20 | 7.73 | nothing drafted | 6 of 6 |
+
+  The untrained drafter's Urdu acceptance is near zero, as expected: its 10,000 new rows are only initialized, and Urdu text is mostly new tokens. Its English acceptance (0.529) comes from unchanged rows. `ngram-simple` with its defaults (12-token lookup, 48-token draft) found no match in short replies; the n-gram settings are chosen in chunk 7 (vLLM's trial uses a 2 to 4 token lookup).
+- **Ollama 0.40.16 accepts a drafter but does not use it.** A Modelfile `DRAFT <gguf>` line stores the drafter as an `application/vnd.ollama.image.draft` layer, and Ollama starts its bundled llama-server with `--spec-draft-model` and `--spec-draft-n-max 4`, but without `--spec-type`, so the server logs "no implementations specified for speculative decoding". Replies and decode times were the same with and without the drafter (one English and one Urdu prompt, greedy). No Ollama option was found that turns it on. Ollama is reported as not supporting a separate drafter in this version; llama-server is the CPU runtime for Stage 5.
