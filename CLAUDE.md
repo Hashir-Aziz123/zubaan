@@ -52,7 +52,8 @@ src/zubaan/
   metrics.py    words_per_second, bits_per_character (tokenizer-fair metrics)
   io.py         file helpers
   text/         Urdu normalization and word splitting
-  audit/        stage 1: fertility.py, acceptance.py
+  audit/        stage 1: fertility.py, acceptance.py, acceptance_lm.py (models),
+                chat_text.py (chat replies as tokens for acceptance, stage 5)
   extend/       stage 2: tokenizer_info.py, train_bpe.py, selection.py, merge.py, sweep.py,
                 init_emb.py, focus.py, quality_run.py, build.py (save and verify the model),
                 pipeline.py (extend run)
@@ -64,8 +65,10 @@ src/zubaan/
                 chat_check.py (+ prompts/chat_check_v1.yaml), curate.py (filter, balance, review
                 sample), data.py (render, mask, pack), evaluate.py (success checks),
                 sft.py (LoRA SFT loop, merge)
-  draft/        stage 5: build.py (drafter with the target's merges, drafter gate);
-                distill.py, ngram.py, speed.py, evaluate.py (planned)
+  draft/        stage 5: build.py (drafter with the target's merges, drafter gate), speed.py
+                (words per second against a server), simulate.py (greedy speculative decoding
+                replayed on text), ngram.py (vLLM and llama.cpp n-gram lookups replayed);
+                distill.py, evaluate.py (planned)
   bench/        stage 6: runner.py, quality.py (planned)
   report/       charts.py, tax.py, extension.py, adaptation.py (stage 3), tuning.py (stage 4):
                 Markdown reports with PNG charts

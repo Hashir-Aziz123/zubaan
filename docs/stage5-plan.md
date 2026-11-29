@@ -102,7 +102,7 @@ Chunks 1, 2 and 5 run on the laptop; the n-gram drafter, GGUF export and the CPU
 - [x] Plan approved by the author (2026-11-29)
 - [ ] Chunk 0: runtime trial and stock baseline (laptop half done 2026-11-29: llama-server and Ollama; vLLM half is notebook 17)
 - [x] Chunk 1: drafter build (2026-11-29, done before chunk 0)
-- [ ] Chunk 2: acceptance on chat text, offline n-gram simulation
+- [x] Chunk 2: acceptance on chat text, offline n-gram simulation (2026-11-29; n-gram replay run on the laptop, model-drafter runs in chunk 7)
 - [ ] Chunk 3: drafter continued pretraining
 - [ ] Chunk 4: distillation data
 - [ ] Chunk 5: distillation code

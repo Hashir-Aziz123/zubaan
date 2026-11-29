@@ -5,12 +5,12 @@ Stages 1 to 4 are done. **Stage 5 (drafters) is in progress:** the plan (`docs/s
 Done on 2026-11-29:
 - **Chunk 1, drafter build:** `zubaan draft build` / `zubaan draft check` (`draft/build.py`). The laptop drafter (`outputs/drafter/model`) has exactly the Stage 4 model's vocabulary (checked against the Stage 4 GGUF: 161,669 tokens, 161,387 merges, 0 differ). GGUF export in `outputs/drafter/export/` (parity 2,041/2,045, 0 real mismatches).
 - **Chunk 0, laptop half:** `zubaan draft speed` (`draft/speed.py`). llama-server runs the stand-in drafter on the extended vocabulary (needs `--spec-type draft-simple`; `-md` alone does nothing in b12477); lossless 6 of 6. Ollama 0.40.16 stores a `DRAFT` layer but does not use it.
+- **Chunk 2:** `zubaan audit acceptance --chat` (acceptance on the target's own chat replies, reply tokens only, think and answer parts, all replies and no-loop replies) and `zubaan draft ngram` (vLLM and llama.cpp n-gram lookups replayed on the replies, `configs/draft-ngram.yaml`). Laptop replay, Stage 4 Urdu answers without loops, thinking off: 1.29 tokens per pass with the trial's vLLM setting (n 2 to 4, k 3), 1.41 with n 1 to 3; English 1.06 and 1.10; llama.cpp's default `ngram-simple` drafts almost nothing. Upper bounds; results in `reports/draft_ngram/` (gitignored) and `docs/decisions.md`.
 
 ## Next steps
 
 1. **Run notebook 17 on Kaggle** (`notebooks/17_draft_runtime_trial.ipynb`, pinned to `b240293`): GPU T4 x2, internet on, input = notebook 14's output. About 1 GPU hour. It rebuilds the drafter against the real Stage 4 folder and measures six vLLM setups (stock and Stage 4 target, each with no drafter, a draft model and n-gram). Send back `draft_trial.zip`. Claude then records the vLLM half of chunk 0 and closes it.
-2. **Chunk 2** (laptop): acceptance on chat text in `zubaan audit acceptance` and the offline n-gram simulation (`draft/ngram.py`). Can be done before notebook 17 returns.
-3. Then chunks 3 to 8 in order (plan, "Chunks"). Budget about 10 to 12 GPU hours, ceiling 15.
+2. Then chunks 3 to 8 in order (plan, "Chunks"). Chunk 3 (drafter continued pretraining, Kaggle) is next. Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15.
 
 Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide `docs/stage3-control-run.md`, about 10 Kaggle GPU hours, needs a new private Hub repo). Optional later Stage 4 data round (not a blocker).
 
@@ -59,7 +59,7 @@ Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide 
 - Read `CLAUDE.md`, `docs/roadmap.md` and `docs/decisions.md` first. Record each design decision and each result in `docs/decisions.md` with date and reason.
 - The author is not an Urdu speaker. Claude reads Urdu output and says so wherever that read is recorded.
 - When the author asks for a plan or an explanation, give only that and take no action. Explain in short, plain terms and say clearly when the author's help is needed.
-- `uv sync --group dev --extra audit --extra report --extra export --extra train` before working; `uv run pytest` (688 pass) and `uv run ruff check .` before saying a task is done. Run `ruff format` only on files you changed (it reformats old notebooks and Markdown code blocks).
+- `uv sync --group dev --extra audit --extra report --extra export --extra train` before working; `uv run pytest` (714 pass) and `uv run ruff check .` before saying a task is done. Run `ruff format` only on files you changed (it reformats old notebooks and Markdown code blocks).
 - Never load real models in default tests. Never push to Hugging Face or PyPI without asking. Do not restart a run the host stopped for memory without asking.
 - Gitignored: `reports/`, `data/`, `outputs/`, `tools/`. Use `newline="\n"` when writing from Python on Windows. No em dashes.
 - Notebooks: generators `notebooks/make_NN_notebook.py`; the user wants new notebooks rather than edits to old ones. Kaggle installs zubaan from a pinned commit, so push first and regenerate after. `make_14_notebook.py` takes `COMMIT HUB_REPO`; leaving out the second argument blanks the Hub repo.

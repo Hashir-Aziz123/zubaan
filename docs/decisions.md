@@ -559,3 +559,50 @@ The llama.cpp and Ollama parts of the runtime trial need no GPU, so they ran on 
 
   The untrained drafter's Urdu acceptance is near zero, as expected: its 10,000 new rows are only initialized, and Urdu text is mostly new tokens. Its English acceptance (0.529) comes from unchanged rows. `ngram-simple` with its defaults (12-token lookup, 48-token draft) found no match in short replies; the n-gram settings are chosen in chunk 7 (vLLM's trial uses a 2 to 4 token lookup).
 - **Ollama 0.40.16 accepts a drafter but does not use it.** A Modelfile `DRAFT <gguf>` line stores the drafter as an `application/vnd.ollama.image.draft` layer, and Ollama starts its bundled llama-server with `--spec-draft-model` and `--spec-draft-n-max 4`, but without `--spec-type`, so the server logs "no implementations specified for speculative decoding". Replies and decode times were the same with and without the drafter (one English and one Urdu prompt, greedy). No Ollama option was found that turns it on. Ollama is reported as not supporting a separate drafter in this version; llama-server is the CPU runtime for Stage 5.
+
+## Stage 5, chunk 2: acceptance on chat text and the offline n-gram replay (2026-11-29)
+
+**Acceptance on chat replies** (`zubaan audit acceptance --chat <chat check JSON>`, `audit/chat_text.py`, `chat_acceptance_report` in `audit/acceptance_lm.py`):
+
+- The texts are the target's own greedy replies from a chat check (notebook 15's `chat_check_stage4.json` for the Stage 4 model): the 60 prompts of `chat_check_v1.yaml`, thinking on and off. The prompt file's sha256 must match the one the check recorded.
+- Each reply is rebuilt as the target saw it: the chat template on the conversation with the generation prompt and the same thinking switch, then the reply tokenized on its own (the model generated it after the prompt, so it is not merged with the prompt's last token), then `<|im_end|>` if the reply stopped by itself. With thinking off, an empty think block that llama-server echoes into the reply is removed (vLLM does not echo it).
+- Acceptance counts reply tokens only. It is reported separately for the think part (up to and including `</think>`) and the answer, because the thinking traces are mostly English even for Urdu prompts. Pooling them would hide the Urdu answer.
+- Replies without a reply language (the two code-switching prompts), with an error or empty are skipped and counted.
+- Every row is given twice, for all replies and for replies without a loop (`tune.filters.has_loop`). Loops are what the target really does, and drafters speed them up a lot, so both numbers are needed. In the Stage 4 replies, 13 of 39 Urdu answers with thinking off loop, and they make 6,538 of the 7,853 answer tokens.
+- Only the logits needed are computed (`logits_to_keep`), so a long prompt with the 161,669-token vocabulary does not cost memory for positions that are not scored.
+- Besides alpha (Stage 1 method), each row records `draft_hit` and `target_hit`: whether each model's top token equals the reply's token. `target_hit` near 1 means the reply really is the target's greedy output in this precision, which makes the greedy replay below exact.
+
+**Greedy replay** (`draft/simulate.py`):
+
+- With greedy decoding the target's output is fixed. On the target's own greedy reply a whole speculative run can be replayed without running the target: the drafter proposes, the longest matching prefix is accepted, and the target adds one token.
+- Tokens per target pass is the speedup if drafting and checking were free, so it is an upper bound.
+- For a greedy model drafter the replay follows from `draft_hit` and is exact, because while its guesses match, its context is the reply itself. The chat acceptance report gives tokens and words per pass and the modelled speedup (tokens per pass / (1 + k x draft cost)) for k = 1 to 6.
+
+**N-gram drafters** (`zubaan draft ngram`, `draft/ngram.py`, `configs/draft-ngram.yaml`):
+
+- **llama.cpp `ngram-simple`:** ported from `common_ngram_simple_draft` in b12477. It looks up exactly n tokens, takes the most recent earlier match and drafts up to m tokens. It drafts nothing until the text is longer than n + m + 1 tokens, or when fewer than n tokens follow the match. A test checks the indexed version against a line-by-line port of the C++ loop on random sequences.
+- **vLLM `ngram`:** the longest suffix match between `prompt_lookup_min` and `prompt_lookup_max` tokens, at its earliest occurrence, drafting up to k tokens. Claude wrote this rule from memory of vLLM's `NgramProposer`. vLLM is not installed on the laptop, so it was not checked against the 0.34 source. Chunk 7 compares the replay with vLLM's measured `spec_decode` counters.
+- Only the tokenizer is loaded, so the replay ran on the laptop in seconds.
+
+**Laptop results, n-gram replay** (Stage 4 replies with the Stage 4 tokenizer; stock Qwen3-1.7B replies from the same chat check with the stock tokenizer; answers with thinking off; tokens per pass with 95% interval over replies; words per pass = answer words / passes, comparable across tokenizers):
+
+| Model | Replies | Drafter | Urdu tokens/pass | Urdu words/pass | English tokens/pass | English words/pass |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Stage 4 | no loop (26 Urdu, 19 English) | none | 1.000 | 0.780 | 1.000 | 0.806 |
+| Stage 4 | no loop | vLLM n 2 to 4, k 3 (trial setting) | 1.294 [1.204, 1.382] | 1.010 | 1.060 [1.030, 1.121] | 0.854 |
+| Stage 4 | no loop | vLLM n 1 to 3, k 3 | 1.405 [1.294, 1.516] | 1.096 | 1.100 [1.064, 1.175] | 0.887 |
+| Stage 4 | no loop | llama `ngram-simple` n 12, m 48 (default) | 1.041 [1.007, 1.089] | 0.812 | 1.000 | 0.806 |
+| Stage 4 | no loop | llama `ngram-simple` n 2, m 4 | 1.314 [1.218, 1.410] | 1.025 | 1.063 [1.031, 1.125] | 0.857 |
+| Stage 4 | all (39 Urdu, 19 English) | vLLM n 2 to 4, k 3 | 2.328 [1.916, 2.625] | 1.987 | 1.060 | 0.854 |
+| stock | no loop (13 Urdu, 19 English) | none | 1.000 | 0.293 | 1.000 | 0.685 |
+| stock | no loop | vLLM n 1 to 3, k 3 | 1.725 [1.564, 1.866] | 0.505 | 1.157 [1.104, 1.200] | 0.793 |
+
+What the replay says, and its limits:
+
+- The n-gram drafter helps Urdu answers more than English ones on both models. A likely reason, not tested: an Urdu word spans more tokens, so once its first token is written the rest can often be found earlier in the text. The stock tokenizer, with more tokens per Urdu word, gains more tokens per pass (1.73 against 1.41), but the Stage 4 model still writes about twice as many Urdu words per pass (1.10 against 0.51).
+- With llama.cpp's defaults (n 12, m 48), `ngram-simple` drafts almost nothing on these replies, which matches the laptop speed trial. Shorter settings (n 2 to 3) are the candidates for chunk 7.
+- Looping replies dominate token counts and give large n-gram gains (Urdu all replies: 2.3 tokens per pass). A speedup measured on all replies is mostly a speedup of loops, so `no_loop` is the honest headline.
+- Each model is replayed on its own replies, so the stock and Stage 4 rows are not paired texts. The stock no-loop Urdu set has only 13 replies, because 26 of 39 loop.
+- Tokens per pass is an upper bound: drafting is taken as free, and checking k tokens is taken to cost as much as writing one. Measured words per second (chunk 7) decides.
+
+**Not run on the laptop:** acceptance of the model drafter on chat replies needs the 1.7B target and the 0.6B drafter together. It runs in chunk 7 on Kaggle; the code is tested on tiny local models (`tests/test_chat_acceptance.py`).
