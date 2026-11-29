@@ -606,3 +606,51 @@ What the replay says, and its limits:
 - Tokens per pass is an upper bound: drafting is taken as free, and checking k tokens is taken to cost as much as writing one. Measured words per second (chunk 7) decides.
 
 **Not run on the laptop:** acceptance of the model drafter on chat replies needs the 1.7B target and the 0.6B drafter together. It runs in chunk 7 on Kaggle; the code is tested on tiny local models (`tests/test_chat_acceptance.py`).
+
+## Stage 5, chunk 0: vLLM half of the runtime trial (notebook 17, 2026-11-29)
+
+Notebook 17, pinned to `b240293`, ran on Kaggle: vLLM 0.34.0, one Tesla T4, fp16. Each setup was served one at a time, with greedy decoding, thinking off, at most 256 tokens and one request at a time. It used the 58 chat-check prompts that have a reply language (39 Urdu, 19 English). The drafter was rebuilt against notebook 14's merged Stage 4 folder. Results: `reports/draft_trial/` (gitignored).
+
+**Runtime support: the main risk of the stage is retired.**
+
+- The drafter gate passed against the real Stage 4 folder: same tokenizer, 161,669 embedding rows in both models, and the same chat template.
+- vLLM 0.34 started all six setups at the first attempt, including `{"method": "draft_model", "model": <extended 0.6B>, "num_speculative_tokens": 3}` on the Stage 4 target. A separate draft model with the extended vocabulary works, so the fallback form was never needed.
+- n-gram (`{"method": "ngram", "prompt_lookup_min": 2, "prompt_lookup_max": 4}`, k 3) works on both targets.
+
+**Tokens per target pass, from vLLM's counters** (1 + accepted tokens / drafting steps; same-tokenizer comparisons only):
+
+| Target | Drafter | Urdu | English |
+| --- | --- | ---: | ---: |
+| stock Qwen3-1.7B | Qwen3-0.6B | 2.88 | 2.71 |
+| stock Qwen3-1.7B | n-gram | 1.98 | 1.09 |
+| Stage 4 | untrained extended 0.6B (stand-in) | 1.12 | 2.68 |
+| Stage 4 | n-gram | 1.76 | 1.06 |
+
+- The stand-in drafter is near useless for Urdu (1.12), as expected from its untrained new rows, and as good as the stock drafter for English, whose rows are unchanged.
+- Many replies hit the 256-token limit in loops, especially the stock model's Urdu replies. That inflates the stock pair's Urdu figure (2.88).
+
+**The n-gram replay is validated.** `draft.ngram`'s vLLM rule, replayed on the no-drafter run's own replies, predicts vLLM's measured accepted tokens almost exactly:
+
+| Target, language | Accepted tokens, replay | Accepted tokens, vLLM |
+| --- | ---: | ---: |
+| Stage 4, Urdu | 1,786 | 1,735 |
+| Stage 4, English | 73 | 74 |
+| stock, Urdu | 3,876 | 4,051 |
+| stock, English | 166 | 166 |
+
+Tokens per pass also agree: 1.77 replayed against 1.76 measured for Stage 4 Urdu. The rule written from memory (longest match, earliest occurrence) holds for vLLM 0.34.
+
+**vLLM's acceptance counter is not acceptance per proposal.** `spec_decode_num_draft_tokens_total` adds k on every step, also when the lookup found nothing. So the share it gives for n-gram (Stage 4 English 0.021) mostly measures how rarely a match exists. `draft speed` now reports tokens per pass (`tokens_per_pass`) next to it.
+
+**The no-drafter baselines are not valid, so no speedup from this run is reported.**
+
+- The no-drafter servers decoded at about 16 tokens per second, both in vLLM's own throughput log and in the client.
+- The same target with n-gram on English, where almost nothing is accepted (1.06 tokens per pass), decoded at about 55. Every step there is still a full target pass, and it verifies 4 positions instead of 1.
+- The stock no-drafter server started near 52 tokens per second and fell to 15 within about 90 seconds. The servers with a drafter stayed fast for their whole runs.
+- Outputs point the same way. The two drafter runs of each target agree with each other on 58 of 58 replies. Each differs from the no-drafter run on the same prompts at the same character (Stage 4: 5 prompts; stock: 9). So the no-drafter server runs a different numerical path, and that is also the slow one.
+- Per pass, from the drafter runs: a Stage 4 target pass takes about 19 ms (n-gram runs). With the 0.6B drafting 3 tokens, a pass takes about 44 ms, so each draft step costs about 8 ms.
+- The speedups of 2.8x to 5.4x in `trial_summary.md` are mostly the slow baseline, so they are not used.
+- The cause is not known. The server configurations match: the same attention backend (TRITON_ATTN), CUDA graphs captured, torch.compile. A greedy request still leaves the model's `generation_config.json` top_k 20 as a server default, and the drafter runs carry the same default, so it does not obviously explain the gap.
+- The baseline is measured again, with diagnostics, before any speedup is claimed. Chunk 0 stays open on this point only.
+
+**Lossless check on vLLM.** The drafter runs agree with each other exactly, so speculative decoding itself does not change outputs here. The differences against the no-drafter run come from the different fp16 path. That is the risk the plan names for vLLM, and success check 1 stays exact only on llama.cpp CPU.

@@ -219,6 +219,7 @@ def test_setup_rows_and_ratios():
         "urd": {
             "vllm:spec_decode_num_draft_tokens_total": 30.0,
             "vllm:spec_decode_num_accepted_tokens_total": 12.0,
+            "vllm:spec_decode_num_drafts_total": 10.0,
         }
     }
     results = {
@@ -233,6 +234,9 @@ def test_setup_rows_and_ratios():
     assert by[("stage4_draft", "eng")]["share_identical"] == 0.0
     assert by[("stage4_draft", "urd")]["acceptance"] == pytest.approx(0.4)
     assert by[("stage4_draft", "eng")]["acceptance"] is None
+    # 10 drafting steps produced 10 own tokens plus 12 accepted ones
+    assert by[("stage4_draft", "urd")]["tokens_per_pass"] == pytest.approx(2.2)
+    assert by[("stage4", "urd")]["tokens_per_pass"] is None
     ratios = urdu_english_ratio(results)
     assert ratios == {"stage4": 0.5, "stage4_draft": 0.75}
     md = rows_markdown(rows, ratios)

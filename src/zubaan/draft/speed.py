@@ -453,10 +453,16 @@ def run_speed(cfg, log: Callable[[str], None] = print, stream: Stream = http_str
 
 DRAFT_TOKENS = "vllm:spec_decode_num_draft_tokens_total"
 ACCEPTED_TOKENS = "vllm:spec_decode_num_accepted_tokens_total"
+DRAFTS = "vllm:spec_decode_num_drafts_total"
 
 
 def acceptance_share(result: dict, lang: str) -> float | None:
-    """Accepted / drafted tokens for one language: llama-server timings, else vLLM counters."""
+    """Accepted / drafted tokens for one language: llama-server timings, else vLLM counters.
+
+    vLLM counts k draft tokens on every drafting step, also when the n-gram lookup found nothing,
+    so for n-gram this share is low even when every real proposal is accepted. Compare setups by
+    ``tokens_per_pass`` instead.
+    """
     g = result["summary"].get(lang) or {}
     if g.get("draft_accept_share") is not None:
         return g["draft_accept_share"]
@@ -464,6 +470,18 @@ def acceptance_share(result: dict, lang: str) -> float | None:
     if c.get(DRAFT_TOKENS):
         return c.get(ACCEPTED_TOKENS, 0.0) / c[DRAFT_TOKENS]
     return None
+
+
+def tokens_per_pass(result: dict, lang: str) -> float | None:
+    """Tokens per target pass from vLLM's counters: 1 + accepted tokens / drafting steps.
+
+    Every decoding step of a speculative vLLM server is one drafting step, so this is the number
+    of tokens one target forward pass produced (the ``draft.simulate`` replay predicts it).
+    """
+    c = (result.get("spec_counters") or {}).get(lang) or {}
+    if not c.get(DRAFTS):
+        return None
+    return 1.0 + c.get(ACCEPTED_TOKENS, 0.0) / c[DRAFTS]
 
 
 def setup_rows(results: dict[str, dict], baseline_of: dict[str, str]) -> list[dict]:
@@ -500,6 +518,7 @@ def setup_rows(results: dict[str, dict], baseline_of: dict[str, str]) -> list[di
                     ),
                     "share_identical": ident,
                     "acceptance": acceptance_share(res, lang),
+                    "tokens_per_pass": tokens_per_pass(res, lang),
                 }
             )
     return rows
@@ -523,14 +542,15 @@ def rows_markdown(rows: Sequence[dict], ratios: dict[str, float] | None = None) 
 
     lines = [
         "| Setup | Language | n | Words/s | Decode words/s | Tokens/s | Speedup | Identical "
-        "| Accepted |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Accepted | Tokens per pass |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for r in rows:
         lines.append(
             f"| {r['setup']} | {r['lang']} | {r['n']} | {f(r['words_per_second'])} "
             f"| {f(r['decode_words_per_second'])} | {f(r['tokens_per_second'])} "
-            f"| {f(r['speedup'])} | {f(r['share_identical'])} | {f(r['acceptance'], 3)} |"
+            f"| {f(r['speedup'])} | {f(r['share_identical'])} | {f(r['acceptance'], 3)} "
+            f"| {f(r.get('tokens_per_pass'), 3)} |"
         )
     out = "\n".join(lines) + "\n"
     if ratios:

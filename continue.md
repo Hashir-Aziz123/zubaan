@@ -9,7 +9,7 @@ Done on 2026-11-29:
 
 ## Next steps
 
-1. **Run notebook 17 on Kaggle** (`notebooks/17_draft_runtime_trial.ipynb`, pinned to `b240293`): GPU T4 x2, internet on, input = notebook 14's output. About 1 GPU hour. It rebuilds the drafter against the real Stage 4 folder and measures six vLLM setups (stock and Stage 4 target, each with no drafter, a draft model and n-gram). Send back `draft_trial.zip`. Claude then records the vLLM half of chunk 0 and closes it.
+1. **vLLM baseline diagnosis** (open part of chunk 0). Notebook 17 ran (`reports/draft_trial/`): vLLM 0.34 runs our extended drafter and n-gram, and the n-gram replay matches vLLM's counters. But the no-drafter servers decoded about 3.4x slower per token than the same target with n-gram that drafts almost nothing, so no speedup from that run is used (`docs/decisions.md`, "chunk 0: vLLM half"). A short GPU run has to find a baseline that runs at normal speed before chunk 7 measures speedups; it can share a Kaggle session with chunk 3.
 2. Then chunks 3 to 8 in order (plan, "Chunks"). Chunk 3 (drafter continued pretraining, Kaggle) is next. Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15.
 
 Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide `docs/stage3-control-run.md`, about 10 Kaggle GPU hours, needs a new private Hub repo). Optional later Stage 4 data round (not a blocker).
