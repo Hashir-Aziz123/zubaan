@@ -64,7 +64,8 @@ src/zubaan/
                 chat_check.py (+ prompts/chat_check_v1.yaml), curate.py (filter, balance, review
                 sample), data.py (render, mask, pack), evaluate.py (success checks),
                 sft.py (LoRA SFT loop, merge)
-  draft/        stage 5: distill.py, ngram.py (planned)
+  draft/        stage 5: build.py (drafter with the target's merges, drafter gate);
+                distill.py, ngram.py, speed.py, evaluate.py (planned)
   bench/        stage 6: runner.py, quality.py (planned)
   report/       charts.py, tax.py, extension.py, adaptation.py (stage 3), tuning.py (stage 4):
                 Markdown reports with PNG charts
