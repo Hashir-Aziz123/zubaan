@@ -59,7 +59,7 @@ Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide 
 - Read `CLAUDE.md`, `docs/roadmap.md` and `docs/decisions.md` first. Record each design decision and each result in `docs/decisions.md` with date and reason.
 - The author is not an Urdu speaker. Claude reads Urdu output and says so wherever that read is recorded.
 - When the author asks for a plan or an explanation, give only that and take no action. Explain in short, plain terms and say clearly when the author's help is needed.
-- `uv sync --group dev --extra audit --extra report --extra export --extra train` before working; `uv run pytest` (690 pass) and `uv run ruff check .` before saying a task is done. Run `ruff format` only on files you changed (it reformats old notebooks and Markdown code blocks).
+- `uv sync --group dev --extra audit --extra report --extra export --extra train` before working; `uv run pytest` (688 pass) and `uv run ruff check .` before saying a task is done. Run `ruff format` only on files you changed (it reformats old notebooks and Markdown code blocks).
 - Never load real models in default tests. Never push to Hugging Face or PyPI without asking. Do not restart a run the host stopped for memory without asking.
 - Gitignored: `reports/`, `data/`, `outputs/`, `tools/`. Use `newline="\n"` when writing from Python on Windows. No em dashes.
 - Notebooks: generators `notebooks/make_NN_notebook.py`; the user wants new notebooks rather than edits to old ones. Kaggle installs zubaan from a pinned commit, so push first and regenerate after. `make_14_notebook.py` takes `COMMIT HUB_REPO`; leaving out the second argument blanks the Hub repo.
