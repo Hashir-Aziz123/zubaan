@@ -1,15 +1,28 @@
-# Where we left off (2026-11-29)
+# Where we left off (2026-11-29, end of day)
 
-Stages 1 to 4 are done. **Stage 5 (drafters) is in progress:** the plan (`docs/stage5-plan.md`) was approved on 2026-11-29 with two changes (chunk 1 before chunk 0; distillation puts the frozen target on the second T4). Every decision and result: `docs/decisions.md`. To resume, tell Claude: "read continue.md and pick up from there".
+Stages 1 to 4 are done. **Stage 5 (drafters) is in progress:** the plan (`docs/stage5-plan.md`) was approved on 2026-11-29 with two changes (chunk 1 before chunk 0; distillation puts the frozen target on the second T4). Every decision and result: `docs/decisions.md`. To resume, tell Claude: "read continue.md and pick up from there". Everything is committed and pushed (`main`).
 
 Done on 2026-11-29:
 - **Chunk 1, drafter build:** `zubaan draft build` / `zubaan draft check` (`draft/build.py`). The laptop drafter (`outputs/drafter/model`) has exactly the Stage 4 model's vocabulary (checked against the Stage 4 GGUF: 161,669 tokens, 161,387 merges, 0 differ). GGUF export in `outputs/drafter/export/` (parity 2,041/2,045, 0 real mismatches).
 - **Chunk 0, laptop half:** `zubaan draft speed` (`draft/speed.py`). llama-server runs the stand-in drafter on the extended vocabulary (needs `--spec-type draft-simple`; `-md` alone does nothing in b12477); lossless 6 of 6. Ollama 0.40.16 stores a `DRAFT` layer but does not use it.
-- **Chunk 2:** `zubaan audit acceptance --chat` (acceptance on the target's own chat replies, reply tokens only, think and answer parts, all replies and no-loop replies) and `zubaan draft ngram` (vLLM and llama.cpp n-gram lookups replayed on the replies, `configs/draft-ngram.yaml`). Laptop replay, Stage 4 Urdu answers without loops, thinking off: 1.29 tokens per pass with the trial's vLLM setting (n 2 to 4, k 3), 1.41 with n 1 to 3; English 1.06 and 1.10; llama.cpp's default `ngram-simple` drafts almost nothing. Upper bounds; results in `reports/draft_ngram/` (gitignored) and `docs/decisions.md`.
+- **Chunk 2:** `zubaan audit acceptance --chat` (acceptance on the target's own chat replies, reply tokens only, think and answer parts, all replies and no-loop replies) and `zubaan draft ngram` (vLLM and llama.cpp n-gram lookups replayed on the replies, `configs/draft-ngram.yaml`). Laptop replay, Stage 4 Urdu answers without loops, thinking off: 1.29 tokens per pass with the trial's vLLM setting (n 2 to 4, k 3), 1.41 with n 1 to 3; English 1.06 and 1.10; llama.cpp's default `ngram-simple` drafts almost nothing. Upper bounds; results in `reports/draft_ngram/` (gitignored).
+- **Chunk 0, vLLM half (notebook 17, `reports/draft_trial/`):**
+  - **Runtime support confirmed.** vLLM 0.34 runs the extended drafter (`method: draft_model`) and n-gram on the Stage 4 model, all at the first attempt, and the drafter gate passed against the real Stage 4 folder.
+  - **The replay is validated.** The n-gram replay predicts vLLM's accepted tokens almost exactly (Stage 4 Urdu 1,786 against 1,735).
+  - **Tokens per pass, from vLLM's counters:** stock pair 2.88 Urdu and 2.71 English; Stage 4 with the untrained stand-in 1.12 and 2.68; Stage 4 with n-gram 1.76 and 1.06. vLLM's "accepted" share counts padded draft slots, so `draft speed` now also reports tokens per pass.
+  - **The no-drafter baselines are invalid.** They ran about 3.4x slower per token, on a different fp16 path (the two drafter runs agree 58 of 58), so no speedup from that run is used. The cause is unknown.
+- **Notebook 18 built** to diagnose that and measure a valid baseline (`docs/decisions.md`, "notebook 18").
+- Kaggle GPU time used in Stage 5 so far: about 1 hour (notebook 17), of the 10 to 12 planned (ceiling 15). Notebook 18 adds about 1.5 to 2.
 
 ## Next steps
 
-1. **vLLM baseline diagnosis** (open part of chunk 0). Notebook 17 ran (`reports/draft_trial/`): vLLM 0.34 runs our extended drafter and n-gram, and the n-gram replay matches vLLM's counters. But the no-drafter servers decoded about 3.4x slower per token than the same target with n-gram that drafts almost nothing, so no speedup from that run is used (`docs/decisions.md`, "chunk 0: vLLM half"). **Run notebook 18** (`notebooks/18_vllm_baseline_check.ipynb`, pinned to `4618956`): GPU T4 x2, internet on, input = notebook 14's output, about 1.5 to 2 hours. It serves the Stage 4 target without a drafter in several variants (one setting at a time) with a GPU monitor, and if one fixes the speed, measures notebook 17's six setups again with it. Send back `vllm_baseline.zip`.
+1. **Run notebook 18 on Kaggle** (open part of chunk 0): `notebooks/18_vllm_baseline_check.ipynb`, pinned to `4618956`. GPU T4 x2, internet on, input = notebook 14's output (`14_tune_sft`), about 1.5 to 2 hours. Send back `vllm_baseline.zip` (put it in `reports/`). Claude then reads:
+   - `diagnosis.md` and `diagnosis.json`: which setting fixes the speed, and whether speed drifts;
+   - `gpu.csv`: GPU clocks, temperature, slowdown reasons and CPU load;
+   - `chosen.json`: the version picked for the full run;
+   - `full/`, if a version fixed it: the six setups measured again, with valid speedups.
+
+   Claude records the result in `docs/decisions.md`, closes chunk 0 if the baseline is valid, and otherwise says how the plan's fallback (llama.cpp carries the speed numbers) applies.
 2. Then chunks 3 to 8 in order (plan, "Chunks"). Chunk 3 (drafter continued pretraining, Kaggle) is next. Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15.
 
 Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide `docs/stage3-control-run.md`, about 10 Kaggle GPU hours, needs a new private Hub repo). Optional later Stage 4 data round (not a blocker).

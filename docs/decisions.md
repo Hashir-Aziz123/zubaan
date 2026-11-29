@@ -654,3 +654,21 @@ Tokens per pass also agree: 1.77 replayed against 1.76 measured for Stage 4 Urdu
 - The baseline is measured again, with diagnostics, before any speedup is claimed. Chunk 0 stays open on this point only.
 
 **Lossless check on vLLM.** The drafter runs agree with each other exactly, so speculative decoding itself does not change outputs here. The differences against the no-drafter run come from the different fp16 path. That is the risk the plan names for vLLM, and success check 1 stays exact only on llama.cpp CPU.
+
+## Stage 5, chunk 0: notebook 18, the vLLM baseline check (2026-11-29)
+
+Built to find why notebook 17's vLLM servers without a drafter were slow, before any speedup is claimed. It is pinned to `4618956`; results are pending.
+
+- **Diagnosis.** The Stage 4 target is served without a drafter in several versions, one setting changed at a time, on 16 prompts each (the first 8 Urdu and 8 English):
+  - the default, as notebook 17, run first and again last, to tell a setting from drift;
+  - `--generation-config vllm`, which drops the model's top_k 20 default;
+  - async scheduling off;
+  - prefix caching off;
+  - `--enforce-eager`;
+  - FLEX_ATTENTION instead of TRITON_ATTN.
+
+  Settings the installed vLLM does not list in `vllm serve --help=all` are skipped and recorded. Two more servers run as references: the n-gram server, the known-fast control, and the stock 1.7B, whose speed fell during notebook 17.
+- **Monitoring.** A monitor logs GPU 0's SM clock, temperature, power, utilization, active clock-slowdown reasons and the CPU load every 2 seconds for the whole run.
+- **What each version records.** Per-request decode rate in run order (`rate_profile`: median, first and last quarter), time to first token, and the GPU summary of its time window (`gpu_window`).
+- **The rule.** A version counts as fixing the baseline when its median decode rate reaches 0.8x the n-gram control's English rate. The control drafts almost nothing in English (1.06 tokens per pass in notebook 17), so its rate is about one full target pass per token.
+- **If one fixes it,** all six setups of notebook 17 are measured again on the 58 prompts, every server with that version's settings, so drafter and no-drafter runs take the same path. If none does, the diagnosis is the result, and the plan's fallback applies: llama.cpp carries the speed measurement and the vLLM gap is stated.
