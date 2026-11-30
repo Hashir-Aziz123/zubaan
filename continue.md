@@ -19,7 +19,8 @@ Done on 2026-11-29:
 
 ## Next steps
 
-1. **Chunk 4: distillation data notebook (20)** and **chunk 5: `draft/distill.py`** (laptop). Claude builds both; the author then runs notebook 20 on Kaggle.
+1. **Chunk 4: run notebook 20** (`notebooks/20_distill_data.ipynb`, pinned to `d61ff35`): the Stage 4 model's greedy replies to the 9,854 Stage 4 prompts, one vLLM server per T4. Kaggle: GPU T4 x2, internet on, inputs = output of `14_tune_sft` and the `conversations.jsonl` dataset notebook 14 used; no secret. About 1 hour. Send back `distill_data.zip` (into `reports/`) and keep the output saved (the distillation notebook's input). Design: `docs/decisions.md`, "chunk 4: distillation data, design".
+   Meanwhile Claude writes **chunk 5, `draft/distill.py`** (laptop). Its loader must accept thinking replies cut before `</think>` (the Stage 4 `check_record` refuses them).
 2. Then chunks 6 to 8 in order (plan, "Chunks"). Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15; about 5.8 used.
 
 Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide `docs/stage3-control-run.md`, about 10 Kaggle GPU hours, needs a new private Hub repo). Optional later Stage 4 data round (not a blocker).
@@ -52,7 +53,7 @@ Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide 
 ## Kaggle and Hub facts
 
 - Hub repos (private): `hashiraziz21/zubaan-qwen3-ckpt` (Stage 3), `hashiraziz21/zubaan-qwen3-tune-ckpt` (Stage 4) and its `-smoke` twin. Token only as a Kaggle secret.
-- Notebook pins: 19 `d4dbac8` (main run, done; smoke ran on `515da08`), 18 `4618956`, 17 `b240293`, 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
+- Notebook pins: 20 `d61ff35`, 19 `d4dbac8` (main run, done; smoke ran on `515da08`), 18 `4618956`, 17 `b240293`, 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
 - Notebook 07's output (`adapted/model/`), notebook 14's output (`tuned/model/`, the Stage 4 model) and notebook 19's output (`drafter_cpt/model/`, the trained drafter) must stay saved; later notebooks take them as inputs.
 - Hub repo `hashiraziz21/zubaan-drafter-ckpt` (private): notebook 19's checkpoints.
 - GPU notebooks need the accelerator set in Session options. vLLM notebooks need GPU T4 x2 and internet on.
