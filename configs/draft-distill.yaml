@@ -1,0 +1,33 @@
+# Stage 5 chunk 6: distil the Stage 4 model into the continued-pretraining drafter on the Stage 4
+# model's own greedy replies (notebook 20). Kaggle, GPU T4 x2: the drafter trains on cuda:0, the
+# frozen fp16 target runs on cuda:1. The notebook writes its own copy with Kaggle paths.
+#   zubaan draft distill --config configs/draft-distill.yaml --eval-only   # baseline on held-out replies
+#   zubaan draft distill --config configs/draft-distill.yaml --steps 20    # smoke
+#   zubaan draft distill --config configs/draft-distill.yaml               # full run, resumes
+#   zubaan draft merge --config configs/draft-distill.yaml
+
+draft_distill:
+  model_path: outputs/drafter_cpt/model       # notebook 19's merged drafter
+  target_path: outputs/tuned/model            # the Stage 4 model
+  train_file: data/distill/replies.jsonl      # notebook 20
+  max_len: 3072                               # longest reply row is about 2,540 tokens
+  val_share: 0.02                             # Stage 4's split by passage
+  loss: fkl                                   # fkl | tvd | ce, chosen in the smoke run
+  loss_chunk: 256
+  output_dir: outputs/distilled
+  epochs: 1.0
+  micro_batch_size: 1
+  grad_accum: 8
+  lr_lora: 2.0e-4
+  train_new_rows: true
+  lr_new_rows: 2.0e-4
+  lora_rank: 64
+  lora_alpha: 128
+  precision: fp16
+  gradient_checkpointing: true
+  device: cuda:0
+  target_device: cuda:1
+  checkpoint_every: 25
+  eval_every: 50
+  hub_repo: null                              # a private repo for the main run
+  merged_dtype: float16

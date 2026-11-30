@@ -68,7 +68,8 @@ src/zubaan/
   draft/        stage 5: build.py (drafter with the target's merges, drafter gate), speed.py
                 (words per second against a server, slow-server diagnosis), simulate.py (greedy speculative decoding
                 replayed on text), ngram.py (vLLM and llama.cpp n-gram lookups replayed),
-                replies.py (the target's replies for distillation); distill.py, evaluate.py (planned)
+                replies.py (the target's replies for distillation), distill.py (distillation
+                into the drafter: loss, two-GPU loop, merge); evaluate.py (planned)
   bench/        stage 6: runner.py, quality.py (planned)
   report/       charts.py, tax.py, extension.py, adaptation.py (stage 3), tuning.py (stage 4):
                 Markdown reports with PNG charts

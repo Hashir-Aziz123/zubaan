@@ -371,14 +371,17 @@ def train(
     return {"final_step": stop, "total_steps": total, "finished": stop == total, "history": history}
 
 
-def check_resume_compatible(ckpt: Path, cfg: TuneConfig, data: dict) -> None:
+def check_resume_compatible(
+    ckpt: Path, cfg: TuneConfig, data: dict, fields: Sequence[str] = RESUME_FIELDS
+) -> None:
     """Refuse a checkpoint written with other settings or other data: the step would then point
-    at different rows and a different learning rate than the run that was saved."""
+    at different rows and a different learning rate than the run that was saved. ``fields`` are
+    the config fields compared (a distillation run passes its own)."""
     saved = json.loads((ckpt / "meta.json").read_text(encoding="utf-8"))
     now = json.loads(cfg.model_dump_json())
     diffs = [
         f"{k}: saved {saved['config'].get(k)!r}, now {now[k]!r}"
-        for k in RESUME_FIELDS
+        for k in fields
         if saved["config"].get(k) != now[k]
     ]
     for k, v in data.items():
@@ -549,8 +552,14 @@ def merge_tuned(
     out_dir: Path | None = None,
     log: Callable[[str], None] = print,
     downloader: Callable[[Path], Path | None] | None = None,
+    stage_key: str = "stage4",
+    note: str = "Chat SFT (LoRA) on teacher-written conversations, merged into the weights.",
 ) -> dict:
-    """Merge the newest checkpoint (or ``checkpoint``) into the Stage 3 model and save it."""
+    """Merge the newest checkpoint (or ``checkpoint``) into ``cfg.model_path`` and save it.
+
+    The folder's zubaan metadata gains an entry ``stage_key`` with ``note`` and the merge facts
+    (a distilled drafter uses its own key).
+    """
     import torch
     from transformers import AutoModelForCausalLM
 
@@ -567,7 +576,7 @@ def merge_tuned(
     if ckpt is None and downloader is not None:
         ckpt = downloader(ckpt_root)
     if ckpt is None:
-        raise FileNotFoundError(f"no checkpoint in {ckpt_root}; run 'zubaan tune run' first")
+        raise FileNotFoundError(f"no checkpoint in {ckpt_root}; train first")
     out = out_dir or cfg.output_dir / "model"
 
     log(f"Merging {ckpt.name} into {cfg.model_path} (float32)")
@@ -604,14 +613,14 @@ def merge_tuned(
     for name in TOKENIZER_FILES:
         src, dst = cfg.model_path / name, out / name
         if src.exists() and src.read_bytes() != dst.read_bytes():
-            raise ValueError(f"{name} differs from the Stage 3 model's; refusing to save")
+            raise ValueError(f"{name} differs from {cfg.model_path}'s; refusing to save")
 
     src_meta = cfg.model_path / METADATA_FILE
     info = json.loads(src_meta.read_text(encoding="utf-8")) if src_meta.exists() else {}
     meta = {
         **info,
-        "stage4": {
-            "note": "Chat SFT (LoRA) on teacher-written conversations, merged into the weights.",
+        stage_key: {
+            "note": note,
             "checkpoint": ckpt.name,
             "step": step,
             "train_new_rows": cfg.train_new_rows,

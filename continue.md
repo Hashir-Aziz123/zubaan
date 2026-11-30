@@ -20,7 +20,7 @@ Done on 2026-11-29:
 ## Next steps
 
 1. **Chunk 4: run notebook 20** (`notebooks/20_distill_data.ipynb`, pinned to `d61ff35`): the Stage 4 model's greedy replies to the 9,854 Stage 4 prompts, one vLLM server per T4. Kaggle: GPU T4 x2, internet on, inputs = output of `14_tune_sft` and the `conversations.jsonl` dataset notebook 14 used; no secret. About 1 hour. Send back `distill_data.zip` (into `reports/`) and keep the output saved (the distillation notebook's input). Design: `docs/decisions.md`, "chunk 4: distillation data, design".
-   Meanwhile Claude writes **chunk 5, `draft/distill.py`** (laptop). Its loader must accept thinking replies cut before `</think>` (the Stage 4 `check_record` refuses them).
+   **Chunk 5 is done** (`draft/distill.py`, `zubaan draft distill | merge`, `configs/draft-distill.yaml`; design in `docs/decisions.md`, "chunk 5"). Next for Claude: the chunk 6 notebook (21): smoke run comparing the losses fkl, tvd and ce on held-out Urdu acceptance (alpha and top1), speed and memory; then the main run. Inputs: notebooks 19 (`drafter_cpt/model`), 14 (Stage 4 model) and 20 (`replies.jsonl`); needs a new private Hub repo for checkpoints.
 2. Then chunks 6 to 8 in order (plan, "Chunks"). Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15; about 5.8 used.
 
 Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide `docs/stage3-control-run.md`, about 10 Kaggle GPU hours, needs a new private Hub repo). Optional later Stage 4 data round (not a blocker).

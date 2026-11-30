@@ -1247,6 +1247,91 @@ def draft_check(
     typer.echo(json.dumps(gate, indent=2))
 
 
+def _distill_config(config: Path, model_path: Path | None, train_file: Path | None):
+    cfg = _section(config, "draft_distill")
+    updates = {k: v for k, v in {"model_path": model_path, "train_file": train_file}.items() if v}
+    return cfg.model_copy(update=updates)
+
+
+@draft_app.command("distill")
+def draft_distill(
+    config: Annotated[Path, typer.Option("--config", exists=True, help="YAML with draft_distill:")],
+    model_path: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option(help="Override draft_distill.model_path (the drafter to train)"),
+    ] = None,
+    train_file: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option(help="Override draft_distill.train_file (the target's replies JSONL)"),
+    ] = None,
+    steps: Annotated[
+        Optional[int],  # noqa: UP045
+        typer.Option(help="Stop after this many steps (smoke runs); default is the full schedule"),
+    ] = None,
+    stop_at: Annotated[
+        Optional[int],  # noqa: UP045
+        typer.Option(help="Stop when this global step is reached (a later run can continue)"),
+    ] = None,
+    eval_only: Annotated[
+        bool, typer.Option("--eval-only", help="Only measure the drafter on held-out replies")
+    ] = False,
+    json_out: Annotated[bool, typer.Option("--json", help="Print the summary as JSON")] = False,
+) -> None:
+    """Distil the target into the drafter on the target's own replies. Needs a GPU (two T4s).
+
+    Checkpoints go to <output_dir>/checkpoints (and the private Hub repo if set); a run resumes
+    from the newest one. The log is <output_dir>/train_log.jsonl.
+    """
+    from zubaan.draft.distill import run_distill
+
+    cfg = _distill_config(config, model_path, train_file)
+    summary = run_distill(
+        cfg,
+        log=(lambda s: None) if json_out else console.print,
+        max_steps=steps,
+        stop_at_step=stop_at,
+        eval_only=eval_only,
+    )
+    if json_out:
+        typer.echo(json.dumps(summary, indent=2, ensure_ascii=False))
+        return
+    if eval_only:
+        for group, m in summary["eval"].items():
+            console.print(f"{group}: alpha {m['alpha']:.4f}, top1 {m['top1']:.4f}")
+        return
+    done = "finished" if summary["finished"] else "stopped early"
+    console.print(f"Training {done} at step {summary['final_step']} of {summary['total_steps']}.")
+    for e in summary["evals"][-1:]:
+        console.print(f"Last eval: {e['eval']}")
+
+
+@draft_app.command("merge")
+def draft_merge(
+    config: Annotated[Path, typer.Option("--config", exists=True, help="YAML with draft_distill:")],
+    checkpoint: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option(help="Checkpoint folder (default: newest in <output_dir>/checkpoints)"),
+    ] = None,
+    out: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option(help="Where to save the merged drafter (default <output_dir>/model)"),
+    ] = None,
+    json_out: Annotated[bool, typer.Option("--json", help="Print the summary as JSON")] = False,
+) -> None:
+    """Fold the distillation LoRA and rows into the drafter, check the logits and save it."""
+    from zubaan.draft.distill import merge_distilled
+
+    cfg = _distill_config(config, None, None)
+    summary = merge_distilled(
+        cfg, checkpoint, out, log=(lambda s: None) if json_out else console.print
+    )
+    if json_out:
+        typer.echo(json.dumps(summary, indent=2, ensure_ascii=False))
+        return
+    console.print(f"Saved: {summary['model_dir']} (trained to step {summary['step']})")
+    console.print("Next: zubaan draft check, then acceptance against the target (chunk 7).")
+
+
 def _export_config(config: Path, model_dir: Path | None):
     cfg = _section(config, "export")
     if model_dir:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class AuditConfig(BaseModel):
@@ -451,6 +451,77 @@ class DraftNgramConfig(BaseModel):
     output: Path = Path("reports/draft_ngram.json")
 
 
+class DistillConfig(BaseModel):
+    """Stage 5: distil the target into the drafter on the target's own replies
+    (zubaan draft distill | merge)."""
+
+    # Inputs
+    model_path: Path = Field(
+        default=Path("outputs/drafter_cpt/model"),
+        description="The drafter to train: merged continued-pretraining drafter (notebook 19)",
+    )
+    target_path: Path = Field(
+        default=Path("outputs/tuned/model"), description="The target (the Stage 4 model)"
+    )
+    train_file: Path = Field(
+        default=Path("data/distill/replies.jsonl"),
+        description="The target's replies, one record per line (notebook 20)",
+    )
+    max_len: int = Field(default=3072, ge=64, description="Tokens per packed row")
+    val_share: float = Field(
+        default=0.02, ge=0, lt=1, description="Share of passages held out (Stage 4's split rule)"
+    )
+    # Loss
+    loss: str = Field(
+        default="fkl",
+        description="fkl (KL from the target's distribution) | tvd (1 - acceptance) | "
+        "ce (cross-entropy on the target's tokens)",
+    )
+    loss_chunk: int = Field(
+        default=256, ge=1, description="Positions per chunk of the 161,669-column logits"
+    )
+    # Training
+    output_dir: Path = Path("outputs/distilled")
+    epochs: float = Field(default=1.0, gt=0)
+    micro_batch_size: int = Field(default=1, ge=1, description="Packed rows per forward pass")
+    grad_accum: int = Field(default=8, ge=1)
+    lr_lora: float = 2e-4
+    train_new_rows: bool = True
+    lr_new_rows: float = 2e-4
+    warmup_steps: int = 10
+    min_lr_ratio: float = 0.1
+    weight_decay: float = 0.0
+    max_grad_norm: float = 1.0
+    lora_rank: int = 64
+    lora_alpha: int = 128
+    lora_dropout: float = 0.05
+    precision: str = Field(default="fp16", description="fp16 (autocast) | fp32")
+    gradient_checkpointing: bool = True
+    device: str = Field(default="cuda:0", description="The drafter's device (trained)")
+    target_device: str = Field(default="cuda:1", description="The frozen target's device")
+    seed: int = 0
+    # Monitoring, checkpoints, resume
+    log_every: int = 5
+    eval_every: int = 50
+    checkpoint_every: int = 25
+    keep_checkpoints: int = 2
+    milestone_every: int = 0
+    resume: bool = True
+    hub_repo: str | None = Field(
+        default=None, description="Private Hub repo for checkpoints (needs HF_TOKEN)"
+    )
+    hub_private: bool = True
+    # Merge (zubaan draft merge)
+    merged_dtype: str = "float16"
+
+    @field_validator("loss")
+    @classmethod
+    def _known_loss(cls, v: str) -> str:
+        if v not in ("fkl", "tvd", "ce"):
+            raise ValueError("loss must be fkl, tvd or ce")
+        return v
+
+
 class ProjectConfig(BaseModel):
     """Top-level config file: any section may be omitted."""
 
@@ -468,6 +539,7 @@ class ProjectConfig(BaseModel):
     draft_build: DraftBuildConfig | None = None
     draft_speed: DraftSpeedConfig | None = None
     draft_ngram: DraftNgramConfig | None = None
+    draft_distill: DistillConfig | None = None
 
 
 def load_config(path: str | Path) -> ProjectConfig:

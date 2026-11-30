@@ -204,7 +204,12 @@ REPORT = """
 import shutil
 import statistics
 
-from zubaan.draft.replies import MAX_TOKENS_NO_THINK, MAX_TOKENS_THINK, kept_replies, summarize_replies
+from zubaan.draft.replies import (
+    MAX_TOKENS_NO_THINK,
+    MAX_TOKENS_THINK,
+    kept_replies,
+    summarize_replies,
+)
 
 kept = kept_replies(out)
 with (OUT / "replies.jsonl").open("w", encoding="utf-8", newline="\\n") as f:
