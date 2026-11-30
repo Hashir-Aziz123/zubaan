@@ -17,7 +17,9 @@ Done on 2026-11-29:
 
 ## Next steps
 
-1. **Chunk 3: drafter continued pretraining** (Kaggle, about 3 to 4 GPU hours): build notebook 19 (smoke run first, Hub checkpoints, merge and verify), with the `GPU_PROBE` cell near the top. The Stage 3 recipe (`zubaan adapt`) on the extended 0.6B.
+1. **Chunk 3: drafter continued pretraining, notebook 19** (`notebooks/19_drafter_cpt.ipynb`, design in `docs/decisions.md`, "chunk 3"). Two Kaggle sessions:
+   - **Smoke** (`MODE = "smoke"`, about 45 minutes): GPU T4 x2, internet on, inputs = outputs of `14_tune_sft` and `15_tune_eval`. Send back `drafter_smoke_results.zip` (into `reports/`). Claude reads the speed trial, `projection.json` (step rule: keep 100 + 700 steps if training fits 2.75 hours), `gpu_probe.json` and the untrained drafter's acceptance, then regenerates the notebook with `MICRO_BATCH`, `GRAD_CHECKPOINT` and the Hub repo: `python notebooks/make_19_notebook.py <commit> <hub repo> <micro batch> <True|False>`.
+   - **Main** (`MODE = "main"`, about 3 hours): also needs the HF_TOKEN secret and a private Hub repo for the drafter's checkpoints (the author picks the name). Send back `drafter_cpt_results.zip` and keep the notebook's output saved (the merged drafter is the distillation notebook's input).
 2. Then chunks 4 to 8 in order (plan, "Chunks"). Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15.
 
 Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide `docs/stage3-control-run.md`, about 10 Kaggle GPU hours, needs a new private Hub repo). Optional later Stage 4 data round (not a blocker).
