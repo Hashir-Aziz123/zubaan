@@ -17,7 +17,7 @@ Done on 2026-11-29:
 
 ## Next steps
 
-1. **Chunk 3: drafter continued pretraining, notebook 19** (`notebooks/19_drafter_cpt.ipynb`, design in `docs/decisions.md`, "chunk 3"). Two Kaggle sessions:
+1. **Chunk 3: drafter continued pretraining, notebook 19** (`notebooks/19_drafter_cpt.ipynb`, pinned to `515da08`; design in `docs/decisions.md`, "chunk 3"). Two Kaggle sessions:
    - **Smoke** (`MODE = "smoke"`, about 45 minutes): GPU T4 x2, internet on, inputs = outputs of `14_tune_sft` and `15_tune_eval`. Send back `drafter_smoke_results.zip` (into `reports/`). Claude reads the speed trial, `projection.json` (step rule: keep 100 + 700 steps if training fits 2.75 hours), `gpu_probe.json` and the untrained drafter's acceptance, then regenerates the notebook with `MICRO_BATCH`, `GRAD_CHECKPOINT` and the Hub repo: `python notebooks/make_19_notebook.py <commit> <hub repo> <micro batch> <True|False>`.
    - **Main** (`MODE = "main"`, about 3 hours): also needs the HF_TOKEN secret and a private Hub repo for the drafter's checkpoints (the author picks the name). Send back `drafter_cpt_results.zip` and keep the notebook's output saved (the merged drafter is the distillation notebook's input).
 2. Then chunks 4 to 8 in order (plan, "Chunks"). Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15.
@@ -52,7 +52,7 @@ Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide 
 ## Kaggle and Hub facts
 
 - Hub repos (private): `hashiraziz21/zubaan-qwen3-ckpt` (Stage 3), `hashiraziz21/zubaan-qwen3-tune-ckpt` (Stage 4) and its `-smoke` twin. Token only as a Kaggle secret.
-- Notebook pins: 18 `4618956`, 17 `b240293`, 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
+- Notebook pins: 19 `515da08`, 18 `4618956`, 17 `b240293`, 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
 - Notebook 07's output (`adapted/model/`) and notebook 14's output (`tuned/model/`, the Stage 4 model) must stay saved; later notebooks take them as inputs.
 - GPU notebooks need the accelerator set in Session options. vLLM notebooks need GPU T4 x2 and internet on.
 
