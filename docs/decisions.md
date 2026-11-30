@@ -792,3 +792,16 @@ All replies, loops included, give Urdu answers 0.867 (thinking off) and 0.881 (o
 - If the distilled drafter's Urdu FLORES acceptance stays well below English, the longer schedule can be run later from the Hub checkpoint.
 - The notebook 19 output (the merged drafter, `drafter_cpt/model/`) must stay saved: it is the distillation notebook's input.
 - GPU time: about 3.6 hours (main run). Stage 5 so far: about 5.8 of the 10 to 12 planned (ceiling 15). Chunk 3 used about 3.8 against 3 to 4.
+
+## Stage 5, chunk 4: distillation data, design (notebook 20, 2026-11-30)
+
+Notebook 20 has the Stage 4 model answer the user turn of every Stage 4 training conversation; the replies are the distillation text. Code: `draft/replies.py`.
+
+- **The prompts:** all 9,854 Stage 4 conversations (`data/tune/conversations.jsonl`, the dataset notebook 14 used): Urdu 4,000 without thinking and 3,854 with, English 1,000 and 1,000. Each is asked in its own thinking mode, with only its user turn (standalone questions never had the passage; grounded ones show it in the user turn, as in training). The teacher's answers are discarded.
+- **Greedy decoding, not the Qwen3 sampling settings.** The plan said "a fixed seed per request", which assumed sampling. Greedy is chosen because the drafter is measured and served with greedy decoding (the lossless check needs it), so the target's greedy text is exactly the text the drafter will meet; the measurement texts (the target's chat-check replies) were written greedily too; and the distribution loss trains on the target's whole next-token distribution at each position anyway, so sampling's extra variety matters less.
+- **The chat check's limits:** at most 2,048 new tokens with thinking, 768 without. Greedy thinking loops more (Stage 4 chat check: 22 of 40 Urdu thinking replies looped, 9 hit the limit). As the plan says, loops and cut-off replies are kept, because the target really writes them, and counted. Whether training should down-weight them is decided with the distillation code (chunk 5).
+- **Prompt lengths** (extended tokenizer, chat template applied): median 129 tokens, longest 490. So every request fits a 4,096-token context, and the longest training row is about 2,540 tokens.
+- **Near-copies of the measurement texts (plan decision 7), checked on the laptop:** no prompt has a word-set Jaccard of 0.6 or more with a chat-check prompt (highest 0.444; Stage 4's curation rule) and none shares 8 consecutive words with FLORES devtest (Urdu or English). The notebook repeats the check on its input and stops if either is found.
+- **Two vLLM servers, one per T4** (the 1.7B model fits one card), float16, no reasoning parser (replies keep their raw `<think>` block), requests split by a hash of the conversation id. Plan estimate 1 to 2 GPU hours; about 4 to 5 million new tokens expected.
+- **Kept:** every reply; failed requests are dropped and counted, never retried. Records keep the Stage 4 conversation format (`teacher` = `stage4`), plus `finish_reason` and token counts.
+- **Found while testing:** the Stage 4 loader (`tune/data.py`, `check_record`) refuses a thinking reply without a closed think block followed by an answer. The target's replies cut at 2,048 tokens inside the thinking are exactly that, so chunk 5's loader must accept them instead of reusing that check.
