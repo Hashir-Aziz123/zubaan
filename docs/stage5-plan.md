@@ -100,7 +100,7 @@ Chunks 1, 2 and 5 run on the laptop; the n-gram drafter, GGUF export and the CPU
 ## Status
 
 - [x] Plan approved by the author (2026-11-29)
-- [ ] Chunk 0: runtime trial and stock baseline (runtime support confirmed 2026-11-29 on llama-server and vLLM, Ollama does not use a drafter; the vLLM no-drafter baseline was abnormally slow; notebook 18 diagnoses it and measures it again before any speedup is claimed)
+- [x] Chunk 0: runtime trial and stock baseline (closed 2026-11-30. Runtime support confirmed on llama-server and vLLM, Ollama does not use a drafter. Notebook 18: the T4's power cap throttles plain vLLM decoding, so the fallback applies: llama.cpp on CPU carries the speedup numbers, vLLM reports tokens per pass with clocks logged. The stock baseline is measured in chunk 7 on llama.cpp)
 - [x] Chunk 1: drafter build (2026-11-29, done before chunk 0)
 - [x] Chunk 2: acceptance on chat text, offline n-gram simulation (2026-11-29; n-gram replay run on the laptop, model-drafter runs in chunk 7)
 - [ ] Chunk 3: drafter continued pretraining

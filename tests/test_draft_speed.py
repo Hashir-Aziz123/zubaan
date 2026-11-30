@@ -294,3 +294,69 @@ def test_diagnosis_markdown():
     md = diagnosis_markdown(diag)
     assert "| default | yes | 16.2 | 40.0 | 15.9 | 16.0 | 0.104 | 585, 585 | 86 | 0x0020 |" in md
     assert "| broken | no |" in md
+
+
+def test_clock_reasons():
+    from zubaan.draft.speed import clock_reasons
+
+    assert clock_reasons("0x0000000000000004") == ["sw_power_cap"]
+    assert clock_reasons("0x0000000000000000") == []
+    assert clock_reasons("0x0000000000000041") == ["gpu_idle", "hw_thermal_slowdown"]
+    assert clock_reasons("0x1000") == ["unknown_0x1000"]
+    with pytest.raises(ValueError, match="hex clock reason"):
+        clock_reasons("[N/A]")
+
+
+class _FakeSmi:
+    """Stands in for subprocess.run on nvidia-smi: answers queries, refuses or accepts changes."""
+
+    def __init__(self, enforced: str, allow: bool):
+        self.enforced, self.allow, self.calls = enforced, allow, []
+
+    def __call__(self, cmd, **kwargs):
+        import subprocess
+
+        args = cmd[1:]
+        self.calls.append(args)
+        if args[0].startswith("--query-gpu"):
+            out = f"{self.enforced}, {self.enforced}, 70.00, 70.00, 300, 1590, 79\n"
+            return subprocess.CompletedProcess(cmd, 0, out, "")
+        if not self.allow:
+            return subprocess.CompletedProcess(cmd, 4, "", "Insufficient Permissions")
+        if "-pl" in args:
+            self.enforced = args[args.index("-pl") + 1]
+        return subprocess.CompletedProcess(cmd, 0, "ok", "")
+
+
+def test_probe_gpu_limits_refused():
+    from zubaan.draft.speed import probe_gpu_limits
+
+    smi = _FakeSmi("60.00", allow=False)
+    p = probe_gpu_limits(gpu=0, lock_mhz=585, run=smi)
+    assert p["before"]["enforced.power.limit"] == 60.0 and p["before"]["clocks.max.sm"] == 1590.0
+    assert p["allowed"] == {"power_limit": False, "clock_lock": False}
+    assert p["power_limit"]["reset"] is None
+    assert "Insufficient Permissions" in p["clock_lock"]["lock"]["output"]
+
+
+def test_probe_gpu_limits_allowed_and_reset():
+    from zubaan.draft.speed import probe_gpu_limits
+
+    smi = _FakeSmi("60.00", allow=True)
+    p = probe_gpu_limits(gpu=1, lock_mhz=585, run=smi)
+    assert p["allowed"] == {"power_limit": True, "clock_lock": True}
+    assert p["power_limit"]["after"]["enforced.power.limit"] == 70.0
+    assert ["-i", "1", "-pl", "60"] in smi.calls  # the old limit is restored
+    assert ["-i", "1", "-lgc", "585,585"] in smi.calls and ["-i", "1", "-rgc"] in smi.calls
+
+
+def test_probe_gpu_limits_at_max_and_bad_lock():
+    from zubaan.draft.speed import probe_gpu_limits
+
+    p = probe_gpu_limits(run=_FakeSmi("70.00", allow=True))
+    assert "skipped" in p["power_limit"] and p["allowed"] == {
+        "power_limit": None,
+        "clock_lock": None,
+    }
+    with pytest.raises(ValueError, match="lock_mhz"):
+        probe_gpu_limits(lock_mhz=0, run=_FakeSmi("70.00", allow=True))

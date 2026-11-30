@@ -1,4 +1,4 @@
-# Where we left off (2026-11-29, end of day)
+# Where we left off (2026-11-30)
 
 Stages 1 to 4 are done. **Stage 5 (drafters) is in progress:** the plan (`docs/stage5-plan.md`) was approved on 2026-11-29 with two changes (chunk 1 before chunk 0; distillation puts the frozen target on the second T4). Every decision and result: `docs/decisions.md`. To resume, tell Claude: "read continue.md and pick up from there". Everything is committed and pushed (`main`).
 
@@ -10,20 +10,15 @@ Done on 2026-11-29:
   - **Runtime support confirmed.** vLLM 0.34 runs the extended drafter (`method: draft_model`) and n-gram on the Stage 4 model, all at the first attempt, and the drafter gate passed against the real Stage 4 folder.
   - **The replay is validated.** The n-gram replay predicts vLLM's accepted tokens almost exactly (Stage 4 Urdu 1,786 against 1,735).
   - **Tokens per pass, from vLLM's counters:** stock pair 2.88 Urdu and 2.71 English; Stage 4 with the untrained stand-in 1.12 and 2.68; Stage 4 with n-gram 1.76 and 1.06. vLLM's "accepted" share counts padded draft slots, so `draft speed` now also reports tokens per pass.
-  - **The no-drafter baselines are invalid.** They ran about 3.4x slower per token, on a different fp16 path (the two drafter runs agree 58 of 58), so no speedup from that run is used. The cause is unknown.
-- **Notebook 18 built** to diagnose that and measure a valid baseline (`docs/decisions.md`, "notebook 18").
-- Kaggle GPU time used in Stage 5 so far: about 1 hour (notebook 17), of the 10 to 12 planned (ceiling 15). Notebook 18 adds about 1.5 to 2.
+  - **The no-drafter baselines are invalid.** They ran about 3.4x slower per token, on a different fp16 path (the two drafter runs agree 58 of 58), so no speedup from that run is used. Cause found by notebook 18 (below).
+- **Notebook 18 (2026-11-30, `reports/vllm_baseline/`): chunk 0 closed.** No vLLM setting fixed the slow baseline. The cause is the T4's software power cap (clock reason `0x4`): plain decoding sat at 300 to 400 MHz of 1,590, while the n-gram run held about 700 and eager mode about 1,400. Same speed first and last, so not drift. Decision: llama.cpp on CPU carries the speedup claims; vLLM reports tokens per pass with the GPU clock logged, and no vLLM speedup is claimed unless clocks match. Full write-up: `docs/decisions.md`, "chunk 0 result: the T4's power cap".
+- **GPU probe ready:** `probe_gpu_limits` in `draft/speed.py`, cell `GPU_PROBE` in `notebooks/draft_cells.py`. It records power limits and whether Kaggle allows raising the power limit or locking the clock, then resets both. Goes into the chunk 3 notebook (19).
+- Kaggle GPU time used in Stage 5 so far: about 2 hours (notebooks 17 and 18), of the 10 to 12 planned (ceiling 15).
 
 ## Next steps
 
-1. **Run notebook 18 on Kaggle** (open part of chunk 0): `notebooks/18_vllm_baseline_check.ipynb`, pinned to `4618956`. GPU T4 x2, internet on, input = notebook 14's output (`14_tune_sft`), about 1.5 to 2 hours. Send back `vllm_baseline.zip` (put it in `reports/`). Claude then reads:
-   - `diagnosis.md` and `diagnosis.json`: which setting fixes the speed, and whether speed drifts;
-   - `gpu.csv`: GPU clocks, temperature, slowdown reasons and CPU load;
-   - `chosen.json`: the version picked for the full run;
-   - `full/`, if a version fixed it: the six setups measured again, with valid speedups.
-
-   Claude records the result in `docs/decisions.md`, closes chunk 0 if the baseline is valid, and otherwise says how the plan's fallback (llama.cpp carries the speed numbers) applies.
-2. Then chunks 3 to 8 in order (plan, "Chunks"). Chunk 3 (drafter continued pretraining, Kaggle) is next. Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15.
+1. **Chunk 3: drafter continued pretraining** (Kaggle, about 3 to 4 GPU hours): build notebook 19 (smoke run first, Hub checkpoints, merge and verify), with the `GPU_PROBE` cell near the top. The Stage 3 recipe (`zubaan adapt`) on the extended 0.6B.
+2. Then chunks 4 to 8 in order (plan, "Chunks"). Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15.
 
 Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide `docs/stage3-control-run.md`, about 10 Kaggle GPU hours, needs a new private Hub repo). Optional later Stage 4 data round (not a blocker).
 

@@ -657,7 +657,7 @@ Tokens per pass also agree: 1.77 replayed against 1.76 measured for Stage 4 Urdu
 
 ## Stage 5, chunk 0: notebook 18, the vLLM baseline check (2026-11-29)
 
-Built to find why notebook 17's vLLM servers without a drafter were slow, before any speedup is claimed. It is pinned to `4618956`; results are pending.
+Built to find why notebook 17's vLLM servers without a drafter were slow, before any speedup is claimed. It is pinned to `4618956`; results in the next section.
 
 - **Diagnosis.** The Stage 4 target is served without a drafter in several versions, one setting changed at a time, on 16 prompts each (the first 8 Urdu and 8 English):
   - the default, as notebook 17, run first and again last, to tell a setting from drift;
@@ -672,3 +672,43 @@ Built to find why notebook 17's vLLM servers without a drafter were slow, before
 - **What each version records.** Per-request decode rate in run order (`rate_profile`: median, first and last quarter), time to first token, and the GPU summary of its time window (`gpu_window`).
 - **The rule.** A version counts as fixing the baseline when its median decode rate reaches 0.8x the n-gram control's English rate. The control drafts almost nothing in English (1.06 tokens per pass in notebook 17), so its rate is about one full target pass per token.
 - **If one fixes it,** all six setups of notebook 17 are measured again on the 58 prompts, every server with that version's settings, so drafter and no-drafter runs take the same path. If none does, the diagnosis is the result, and the plan's fallback applies: llama.cpp carries the speed measurement and the vLLM gap is stated.
+
+## Stage 5, chunk 0 result: the T4's power cap, not a vLLM setting (notebook 18, 2026-11-30)
+
+Notebook 18 ran on Kaggle (vLLM 0.34.0, one Tesla T4 of two, fp16, 16 prompts per version: the first 8 Urdu and 8 English chat-check prompts, greedy, thinking off, at most 256 tokens). The GPU monitor covers about 31 minutes. Results: `reports/vllm_baseline/` (gitignored).
+
+**No version fixed the baseline,** so the full rerun was skipped (`chosen.json`: `fixed: false`). The rule needed 0.8 x 57.0 = 45.6 decode tokens per second.
+
+| Version (Stage 4 target unless noted) | Decode tokens/s, median | SM clock MHz, median | GPU busy, median |
+| --- | ---: | ---: | ---: |
+| default | 16.6 | 308 | 100% |
+| `--generation-config vllm` | 16.7 | 300 | 100% |
+| async scheduling off | 18.3 | 330 | 97% |
+| FLEX_ATTENTION | 19.4 | 330 | 100% |
+| `--enforce-eager` | 30.1 | 1,365 | 46% |
+| default, again at the end | 16.5 | 300 | 100% |
+| n-gram control (k 3, n 2 to 4) | 59.2 | 712 | 100% |
+| stock Qwen3-1.7B, default | 22.7 | 330 | 100% |
+
+Prefix caching off was not run: the notebook used `--no-enable-prefix-caching`, and vLLM 0.34 spells it `--disable-prefix-caching`. The other results make it unlikely to matter.
+
+**What the monitor shows:**
+
+- **The GPU throttles itself.** The T4's maximum SM clock is 1,590 MHz. Every plain decode run sat at 300 to 400 MHz, the clock the card also shows at idle, and every sample in those windows reports clock event reason `0x4`, the software power cap. Power read 55 to 68 W.
+- **Not drift.** The default version measured 16.6 first and 16.5 last, about 19 minutes apart.
+- **The fast runs had higher clocks.** The n-gram control was also under the power cap but held about 700 MHz, and decoded about 3.6 times faster, even in English, where it drafts almost nothing. Eager mode leaves the GPU idle about half the time waiting for the CPU and held about 1,400 MHz; it is then limited by the CPU at about 30 tokens per second.
+- **The card runs hot.** Between servers, with no work, it drew about 33 W at 585 MHz and warmed from 38 to about 72 C. Under load it reached 80 to 84 C.
+- **Not explained:** why the driver gives plain decoding a lower clock than the drafter runs at similar power. That is below what zubaan can observe.
+
+**Consequences:**
+
+- On this hardware, a vLLM speedup in words per second mixes speculative decoding with how hard the power cap throttles each kind of run. Notebook 17's 2.8x to 5.4x were mostly the second, and stay unused.
+- **Tokens per target pass (notebook 17) are unaffected:** they count tokens, not time. So is the n-gram replay check.
+- **The likely reason for notebook 17's different outputs** with and without a drafter: with a drafter, vLLM verifies 4 positions per step instead of 1, so it runs different matrix kernels with different fp16 rounding. Both drafter runs use k 3, which fits their agreeing 58 of 58. Likely, not proven.
+
+**Decision: the plan's fallback applies, and chunk 0 is closed.**
+
+- **llama.cpp on CPU carries the speedup claims** (success check 4 and the Urdu gap, check 5). Its speed does not depend on a GPU's power management, and its lossless check is exact. A laptop can also slow down when hot, so chunk 7 repeats its first setup at the end to catch drift.
+- **vLLM on the T4 reports tokens per pass** for every drafter, plus measured words per second **with the GPU clock logged next to each run** and this caveat. A vLLM speedup is not claimed unless the clocks of the compared runs match.
+- **A cheap probe in the next Kaggle notebook (chunk 3):** `probe_gpu_limits` (`draft/speed.py`, cell `GPU_PROBE` in `notebooks/draft_cells.py`) records the power limits and whether Kaggle allows raising the power limit or locking the SM clock, and resets both. It costs seconds. If either is allowed, chunk 7 can try equal-clock vLLM runs. A clock lock alone may not help, because the power cap overrides it; the probe records the limits so that can be judged.
+- GPU time: notebook 18 used about 1 hour (estimate: the monitor's 31 minutes plus install and drafter build; the full rerun was skipped). Stage 5 so far: about 2 hours of the 10 to 12 planned.

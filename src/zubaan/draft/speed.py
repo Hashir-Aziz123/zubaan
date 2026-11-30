@@ -638,6 +638,132 @@ def parse_gpu_log(text: str, fields: Sequence[str]) -> list[dict]:
     return samples
 
 
+# NVML's clock event ("throttle") reason bits, as nvidia-smi prints them in
+# ``clocks_event_reasons.active`` (older drivers: ``clocks_throttle_reasons.active``).
+CLOCK_EVENT_REASONS: dict[int, str] = {
+    0x1: "gpu_idle",
+    0x2: "applications_clocks_setting",
+    0x4: "sw_power_cap",
+    0x8: "hw_slowdown",
+    0x10: "sync_boost",
+    0x20: "sw_thermal_slowdown",
+    0x40: "hw_thermal_slowdown",
+    0x80: "hw_power_brake_slowdown",
+    0x100: "display_clock_setting",
+}
+
+
+def clock_reasons(mask: str) -> list[str]:
+    """Names of the active clock event reasons in a hex mask such as ``0x0000000000000004``.
+
+    Bits zubaan does not know are kept as ``unknown_0x...``. An empty list means no reason was
+    active (the GPU was free to run at its maximum clock).
+    """
+    try:
+        value = int(mask.strip(), 16)
+    except ValueError as exc:
+        raise ValueError(f"not a hex clock reason mask: {mask!r}") from exc
+    names = [name for bit, name in CLOCK_EVENT_REASONS.items() if value & bit]
+    unknown = value & ~sum(CLOCK_EVENT_REASONS)
+    if unknown:
+        names.append(f"unknown_{unknown:#x}")
+    return names
+
+
+GPU_LIMIT_FIELDS = (
+    "power.limit",
+    "enforced.power.limit",
+    "power.default_limit",
+    "power.max_limit",
+    "clocks.sm",
+    "clocks.max.sm",
+    "temperature.gpu",
+)
+
+
+def _run_nvidia_smi(args: list[str], run: Callable | None = None) -> dict:
+    """Run ``nvidia-smi`` with ``args``; return the return code and its output (never raises)."""
+    import subprocess
+
+    run = run or subprocess.run
+    try:
+        r = run(["nvidia-smi", *args], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"args": args, "returncode": None, "output": str(exc)}
+    return {"args": args, "returncode": r.returncode, "output": (r.stdout + r.stderr).strip()}
+
+
+def _query_gpu(gpu: int, run: Callable | None) -> dict:
+    """The fields of ``GPU_LIMIT_FIELDS`` for one GPU, as numbers where they parse."""
+    q = _run_nvidia_smi(
+        [
+            f"--query-gpu={','.join(GPU_LIMIT_FIELDS)}",
+            "--format=csv,noheader,nounits",
+            "-i",
+            str(gpu),
+        ],
+        run,
+    )
+    if q["returncode"] != 0:
+        return {"error": q["output"]}
+    parts = [p.strip() for p in q["output"].splitlines()[0].split(",")]
+    out: dict = {}
+    for name, value in zip(GPU_LIMIT_FIELDS, parts, strict=False):
+        try:
+            out[name] = float(value)
+        except ValueError:
+            out[name] = value
+    return out
+
+
+def probe_gpu_limits(
+    gpu: int = 0, lock_mhz: int | None = None, run: Callable | None = None
+) -> dict:
+    """Record a GPU's power limits and whether this machine may change its power limit or clocks.
+
+    Notebook 18 found Kaggle's T4 held at 300 to 400 MHz by its software power cap during plain
+    vLLM decoding, while runs with a drafter kept higher clocks, so a measured speedup mixes
+    speculative decoding with power management. This probe answers, in seconds and without a
+    model, whether that can be controlled on the machine:
+
+    * ``before``: power limit, enforced limit, default and maximum limit, clocks, temperature;
+    * ``power_limit``: if the enforced limit is below the maximum, the result of setting it to
+      the maximum (``nvidia-smi -pl``), the limits read back, and the reset to the old value;
+    * ``clock_lock``: with ``lock_mhz``, the result of locking the SM clock (``-lgc``) and of
+      resetting it (``-rgc``).
+
+    Every change is reset before returning, so the probe leaves the GPU as it found it. A lock
+    that is allowed still cannot raise a clock above what the power cap permits; that needs a
+    load test, which this probe does not run.
+    """
+    out: dict = {"gpu": gpu, "before": _query_gpu(gpu, run)}
+    before = out["before"]
+    enforced, maximum = before.get("enforced.power.limit"), before.get("power.max_limit")
+    if isinstance(enforced, float) and isinstance(maximum, float) and enforced < maximum:
+        set_max = _run_nvidia_smi(["-i", str(gpu), "-pl", f"{maximum:g}"], run)
+        after = _query_gpu(gpu, run)
+        reset = (
+            _run_nvidia_smi(["-i", str(gpu), "-pl", f"{enforced:g}"], run)
+            if set_max["returncode"] == 0
+            else None
+        )
+        out["power_limit"] = {"set_max": set_max, "after": after, "reset": reset}
+    else:
+        out["power_limit"] = {"skipped": "enforced limit already at the maximum, or unknown"}
+    if lock_mhz is not None:
+        if lock_mhz <= 0:
+            raise ValueError(f"lock_mhz must be positive, got {lock_mhz}")
+        lock = _run_nvidia_smi(["-i", str(gpu), "-lgc", f"{lock_mhz},{lock_mhz}"], run)
+        reset = _run_nvidia_smi(["-i", str(gpu), "-rgc"], run)
+        out["clock_lock"] = {"mhz": lock_mhz, "lock": lock, "reset": reset}
+    pl = out["power_limit"]
+    out["allowed"] = {
+        "power_limit": pl["set_max"]["returncode"] == 0 if "set_max" in pl else None,
+        "clock_lock": out["clock_lock"]["lock"]["returncode"] == 0 if lock_mhz else None,
+    }
+    return out
+
+
 def diagnosis_markdown(diag: dict[str, dict]) -> str:
     """A Markdown table of notebook 18's server variants: speed, drift, clocks, throttling."""
 
