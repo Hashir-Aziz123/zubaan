@@ -168,7 +168,10 @@ def test_acceptance_cell_runs_both_texts_per_drafter_and_summarizes(nb19, tmp_pa
         "CHAT_FILE": Path("/in/chat_check_stage4.json"),
     }
     exec(_cell(nb19, "Teacher-forced acceptance"), env)
-    assert len(calls) == 4  # untrained and cpt, FLORES and chat
+    assert len(calls) == 2  # the untrained drafter, FLORES and chat, before training
+    assert all(c[c.index("-d") + 1] == str(Path("/tmp/d")) for c in calls)
+    exec(_unwrap(_cell(nb19, 'measure_acceptance("cpt", MERGED)')), env)
+    assert len(calls) == 4  # then the trained drafter after the merge
     assert all(c[c.index("-t") + 1] == str(Path("/t")) and "float16" in c for c in calls)
     assert any("--max-texts" in c and "1012" in c for c in calls)
     rows = json.loads((tmp_path / "drafter_cpt/acceptance/summary.json").read_text())
@@ -210,3 +213,30 @@ def test_pack_leaves_out_weights_and_checkpoints(nb19, tmp_path, monkeypatch):
         "drafter.json",
     }
     assert (tmp_path / "drafter_cpt_results.zip").exists()
+
+
+def test_the_notebook_uses_the_fixed_speed_cell_and_measures_the_baseline_before_training(nb19):
+    # The smoke run of 2026-11-30 ran notebook 06's cell, whose report went elsewhere.
+    cells = code_cells(nb19)
+    speed = _cell(nb19, "VARIANTS = ")
+    assert "drafter_smoke/speed_report.json" in speed and "For the main run set" in speed
+    order = [i for i, c in enumerate(cells) if 'measure_acceptance("untrained", DRAFTER)' in c]
+    train = [i for i, c in enumerate(cells) if "run_adapt(cfg, log=print)" in c]
+    assert order and train and order[0] < min(train)
+
+
+def test_generator_arguments_set_the_main_run(tmp_path, monkeypatch):
+    mod = _load("make_19_notebook")
+    monkeypatch.setattr(mod, "HERE", tmp_path)  # never overwrite the real notebook
+    monkeypatch.setattr(sys, "argv", ["make", "abc1234", "me/drafter", "1", "False", "323"])
+    mod.main()
+    nb = json.loads((tmp_path / "19_drafter_cpt.ipynb").read_text(encoding="utf-8"))
+    env: dict = {}
+    exec("".join(nb["cells"][1]["source"]), env)
+    assert (env["MODE"], env["HUB"], env["MICRO_BATCH"], env["GRAD_CHECKPOINT"]) == (
+        "main",
+        "me/drafter",
+        1,
+        False,
+    )
+    assert (env["PHASE_A_STEPS"], env["PHASE_B_STEPS"]) == (100, 323)

@@ -1,8 +1,8 @@
 # ruff: noqa: E501
 """Writes notebooks/19_drafter_cpt.ipynb (Stage 5, chunk 3: drafter continued pretraining).
 
-Run: python notebooks/make_19_notebook.py [COMMIT [HUB_REPO [MICRO_BATCH GRAD_CHECKPOINT]]]
-(COMMIT must be pushed to GitHub.)
+Run: python notebooks/make_19_notebook.py [COMMIT [HUB_REPO [MICRO_BATCH GRAD_CHECKPOINT [PHASE_B]]]]
+(COMMIT must be pushed to GitHub.) Giving HUB_REPO also sets MODE = "main".
 
 The Stage 3 recipe (``zubaan adapt``: the 10,000 new rows first, then LoRA plus the new rows, Urdu
 Wikipedia with 10% English) on the extended Qwen3-0.6B drafter, so it learns the new tokens. The
@@ -118,17 +118,13 @@ DATA_CHECK = c.DATA_CHECK.replace(
     "# The drafter's tokenizer.json is byte-identical to Stage 3's. The laptop run (2026-11-18) gave",
 )
 
-# The speed trial of notebook 06 with settings for a 0.6B model: larger micro batches may fit, and
-# the logits over 161,669 tokens are what limits memory.
-SPEED = (
-    c.SPEED.replace(
-        'VARIANTS = [("mb2_ckpt_on", 2, True), ("mb4_ckpt_on", 4, True), ("mb1_ckpt_off", 1, False), ("mb2_ckpt_off", 2, False)]',
-        'VARIANTS = [("mb1_ckpt_off", 1, False), ("mb2_ckpt_off", 2, False), ("mb4_ckpt_off", 4, False), ("mb8_ckpt_on", 8, True)]',
-    )
-    .replace('print("In notebook 07 set', 'print("For the main run set')
-    .replace("speed_report.json", "drafter_smoke/speed_report.json")
+# The speed trial of notebook 06 (the same four settings), with its report in this run's folder.
+# Smoke run of 2026-11-30: micro batch 1 without checkpointing was fastest (1,398 tokens/s, 8.7 GB);
+# micro batch 2 without checkpointing ran out of memory (the logits over 161,669 tokens).
+SPEED = c.SPEED.replace('print("In notebook 07 set', 'print("For the main run set').replace(
+    "speed_report.json", "drafter_smoke/speed_report.json"
 )
-assert '("mb8_ckpt_on", 8, True)' in SPEED and "For the main run set" in SPEED, (
+assert "For the main run set" in SPEED and "drafter_smoke/speed_report.json" in SPEED, (
     "notebook 06's speed cell changed"
 )
 
@@ -182,19 +178,20 @@ print("OK: the trained drafter shares the target's vocabulary:", MERGED)
 ACCEPTANCE = """
 # Teacher-forced acceptance against the Stage 4 model (same tokenizer, so per-token acceptance is
 # comparable between these drafters): all 1,012 FLORES devtest sentences in Urdu and English, and
-# the Stage 4 model's own chat-check replies (reply tokens only). float16 on the second T4, so the
-# training process's memory on the first does not matter.
+# the Stage 4 model's own chat-check replies (reply tokens only). float16 on the second T4. The
+# untrained drafter is measured now, before training, so a problem here costs minutes, not hours;
+# the trained drafter is measured after the merge.
 import subprocess
 
 import torch
 
 ACC = WORK / OUT_NAME / "acceptance"
 ACC.mkdir(parents=True, exist_ok=True)
-drafters = {"untrained": DRAFTER}
-if MODE == "main":
-    drafters["cpt"] = MERGED
-env = dict(os.environ, CUDA_VISIBLE_DEVICES="1" if torch.cuda.device_count() > 1 else "0")
-for label, path in drafters.items():
+
+
+def measure_acceptance(label, path):
+    \"\"\"FLORES and chat acceptance of one drafter against the Stage 4 model, as JSON in ACC.\"\"\"
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES="1" if torch.cuda.device_count() > 1 else "0")
     for kind, extra in (
         ("flores", ["-c", "data/flores_urd.txt", "-r", "data/flores_eng.txt", "--max-texts", "1012"]),
         ("chat", ["--chat", str(CHAT_FILE)]),
@@ -206,23 +203,36 @@ for label, path in drafters.items():
         print(r.stdout[-4000:])
         assert r.returncode == 0, r.stderr[-4000:]
 
-rows = []
-for label in drafters:
-    flores = json.loads((ACC / f"flores_{label}.json").read_text())
-    for lang, x in flores["languages"].items():
-        rows.append({"drafter": label, "text": "flores", "lang": lang, "thinking": None, "part": None,
-                     "alpha": x["alpha"], "ci": [x["alpha_ci_low"], x["alpha_ci_high"]], "positions": x["n_positions"]})
-    chat = json.loads((ACC / f"chat_{label}.json").read_text())
-    for x in chat["rows"]:
-        rows.append({"drafter": label, "text": "chat", "lang": x["lang"], "thinking": x["thinking"], "part": x["part"],
-                     "replies": x["replies"], "alpha": x["alpha"], "ci": [x["alpha_ci_low"], x["alpha_ci_high"]],
-                     "positions": x["n_positions"],
-                     "best_tokens_per_pass": max(g["tokens_per_pass"] for g in x["greedy_draft"])})
-(ACC / "summary.json").write_text(json.dumps(rows, indent=1))
-for r in rows:
-    think = "" if r["thinking"] is None else ("think on " if r["thinking"] else "think off")
-    print(f"{r['drafter']:9} {r['text']:6} {r['lang']} {think:9} {r['part'] or '':6} {r.get('replies', ''):9} "
-          f"alpha {r['alpha']:.3f} [{r['ci'][0]:.3f}, {r['ci'][1]:.3f}]  n={r['positions']}")
+
+def acceptance_summary():
+    \"\"\"One row per drafter, text and language (chat: also thinking, part, replies); saved, printed.\"\"\"
+    rows = []
+    for label in [x for x in ("untrained", "cpt") if (ACC / f"chat_{x}.json").exists()]:
+        flores = json.loads((ACC / f"flores_{label}.json").read_text())
+        for lang, x in flores["languages"].items():
+            rows.append({"drafter": label, "text": "flores", "lang": lang, "thinking": None, "part": None,
+                         "alpha": x["alpha"], "ci": [x["alpha_ci_low"], x["alpha_ci_high"]], "positions": x["n_positions"]})
+        chat = json.loads((ACC / f"chat_{label}.json").read_text())
+        for x in chat["rows"]:
+            rows.append({"drafter": label, "text": "chat", "lang": x["lang"], "thinking": x["thinking"], "part": x["part"],
+                         "replies": x["replies"], "alpha": x["alpha"], "ci": [x["alpha_ci_low"], x["alpha_ci_high"]],
+                         "positions": x["n_positions"],
+                         "best_tokens_per_pass": max(g["tokens_per_pass"] for g in x["greedy_draft"])})
+    (ACC / "summary.json").write_text(json.dumps(rows, indent=1))
+    for r in rows:
+        think = "" if r["thinking"] is None else ("think on " if r["thinking"] else "think off")
+        print(f"{r['drafter']:9} {r['text']:6} {r['lang']} {think:9} {r['part'] or '':6} {r.get('replies', ''):9} "
+              f"alpha {r['alpha']:.3f} [{r['ci'][0]:.3f}, {r['ci'][1]:.3f}]  n={r['positions']}")
+    return rows
+
+
+measure_acceptance("untrained", DRAFTER)
+acceptance_summary()
+"""
+
+ACCEPTANCE_AFTER = """
+measure_acceptance("cpt", MERGED)
+acceptance_summary()
 """
 
 PACK = """
@@ -301,20 +311,23 @@ Settings before running:
         ),
         c.code(c.DATA),
         c.code(DATA_CHECK),
-        c.md("## 4. Smoke: fp16 check and speed trial (MODE = smoke)"),
+        c.md(
+            "## 4. Acceptance of the untrained drafter\n\nThe baseline, measured before any training."
+        ),
+        c.code(ACCEPTANCE),
+        c.md("## 5. Smoke: fp16 check and speed trial (MODE = smoke)"),
         c.code(_only("smoke", c.CHECK_TRAIN)),
         c.code(_only("smoke", c.FREE_GPU)),
-        c.code(_only("smoke", c.SPEED)),
+        c.code(_only("smoke", SPEED)),
         c.code(_only("smoke", PROJECTION)),
         c.md(
-            "## 5. Main run (MODE = main)\n\nIf the session ends, run the notebook again with the same settings: it resumes from the Hub."
+            "## 6. Main run (MODE = main)\n\nIf the session ends, run the notebook again with the same settings: it resumes from the Hub."
         ),
         c.code(_only("main", c.HUB_PREFLIGHT)),
         c.code(_only("main", c.MAIN)),
         c.code(_only("main", FREE_AFTER_TRAIN)),
         c.code(_only("main", MERGE_AND_GATE)),
-        c.md("## 6. Acceptance against the Stage 4 model"),
-        c.code(ACCEPTANCE),
+        c.code(_only("main", ACCEPTANCE_AFTER)),
         c.md("## 7. Results to send back"),
         c.code(PACK),
         c.code(c.CLEANUP),
@@ -340,13 +353,21 @@ def main() -> None:
     first = nb["cells"][1]
     if len(sys.argv) > 2:  # the user's private Hub repo
         first["source"] = [
-            ln.replace('HUB_REPO = ""', f'HUB_REPO = "{sys.argv[2]}"') for ln in first["source"]
+            ln.replace('HUB_REPO = ""', f'HUB_REPO = "{sys.argv[2]}"').replace(
+                'MODE = "smoke"', 'MODE = "main"'
+            )
+            for ln in first["source"]
         ]
     if len(sys.argv) > 4:  # the speed trial's winner
         first["source"] = [
             ln.replace("MICRO_BATCH = 1 ", f"MICRO_BATCH = {int(sys.argv[3])} ").replace(
                 "GRAD_CHECKPOINT = False", f"GRAD_CHECKPOINT = {sys.argv[4] == 'True'}"
             )
+            for ln in first["source"]
+        ]
+    if len(sys.argv) > 5:  # phase B steps from the step rule
+        first["source"] = [
+            ln.replace("PHASE_B_STEPS = 700 ", f"PHASE_B_STEPS = {int(sys.argv[5])} ")
             for ln in first["source"]
         ]
     for i, cell in enumerate(nb["cells"]):

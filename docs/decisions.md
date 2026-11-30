@@ -726,3 +726,28 @@ Notebook 19 gives the extended Qwen3-0.6B drafter the Stage 3 training, so it le
 - **The merged drafter is saved in float16,** like notebook 17's stand-in: a T4 has no bfloat16. The merge itself runs in float32.
 - **Acceptance** (`zubaan audit acceptance`, teacher-forced, float16, on the second T4): all 1,012 FLORES devtest sentences in Urdu and English, and the Stage 4 model's own chat-check replies from notebook 15 (reply tokens only, think and answer parts, thinking on and off). Both drafters share the target's tokenizer, so their per-token acceptance can be compared. These numbers start success check 3 (untrained < continued pretraining < distilled).
 - **The GPU probe** (`GPU_PROBE`) runs near the top of both modes and saves `gpu_probe.json`.
+
+## Stage 5, chunk 3: smoke run result and the main run's settings (notebook 19, 2026-11-30)
+
+Smoke run on Kaggle (2x Tesla T4, commit `515da08`, torch 2.11.0+cu130, transformers 5.20.2, peft 0.21.2). It stopped at the projection cell because of a generator bug: `make_19_notebook.py` built a corrected speed-trial cell but put notebook 06's original into the notebook, whose report went to another folder. The test checked the variable, not the built notebook; a test of the built notebook now covers it. The untrained drafter's acceptance did not run. About 10 GPU minutes.
+
+**What ran and what it showed:**
+
+- **GPU probe:** both T4s have power limit 70 W, enforced 70 W, maximum 70 W, so it cannot be raised. Locking the SM clock is refused ("The current user does not have permission to change clocks"). So vLLM runs on Kaggle cannot be put on equal clocks: chunk 7 reports vLLM tokens per pass, with words per second only as a logged-clock note, and the speedup claims stay on llama.cpp (as decided for notebook 18).
+- **Drafter build:** gate passed against the Stage 4 folder (161,669 rows in both). Weights sha256 `eedd53c7...`; `tokenizer.json` sha256 equals the Stage 3 tokenizer's.
+- **Data:** 15,677 Urdu blocks, 16,053,605 tokens, 2,613 English blocks, 47 Urdu lines dropped by the guard: exactly the laptop's Stage 3 numbers.
+- **fp16 check:** five steps, finite losses (8.76, 7.85, 7.17, 5.63, 8.23); the loss scaler skipped the first step (infinite gradient) and step 4 had a NaN gradient norm, which the scaler also skips. Early skips are normal while the scale settles; the main run's log shows whether they continue.
+- **Speed trial** (phase B steps, 1,024-token blocks):
+
+| Setting | Tokens/s | Peak GPU GB | Hours per 100 steps |
+| --- | ---: | ---: | ---: |
+| micro batch 1, checkpointing off | 1,398 | 8.74 | 0.65 |
+| micro batch 2, checkpointing on | 1,087 | 6.17 | 0.84 |
+| micro batch 4, checkpointing on | 1,081 | 10.27 | 0.84 |
+| micro batch 2, checkpointing off | out of memory | | |
+
+  The 0.6B model is only 1.6 times as fast as the 1.7B in Stage 3 (850 tokens/s). Likely reasons, not measured: the output layer over 161,669 tokens is a large share of a 0.6B model's compute, and the T4's power cap (notebook 18) applies to training too.
+
+**Main run settings, from the rule fixed before the smoke run:** the full 100 + 700 steps would take about 5.2 hours of training, above the 2.75-hour limit. So phase B is shortened to fit: total steps = 2.75 / 0.65 x 100 = 423 (rounded down), phase B = 423 - 100 = 323. Micro batch 1, gradient checkpointing off. That is 423 x 32 = 13,536 blocks, about 0.78 of an epoch (Stage 3's target model saw about 1.47). The drafter therefore gets less training than the target did; this is recorded next to its acceptance. The full schedule stays possible later if the acceptance gain looks unfinished (about 5.6 GPU hours).
+
+**Notebook changes:** the untrained drafter's acceptance now runs before training in both modes, so a problem there shows in minutes; the trained drafter's after the merge. The smoke run is not repeated: the main run measures everything the smoke run would still have shown. A Hub repo given to the generator also sets `MODE = "main"`.

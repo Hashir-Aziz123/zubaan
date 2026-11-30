@@ -103,7 +103,7 @@ Chunks 1, 2 and 5 run on the laptop; the n-gram drafter, GGUF export and the CPU
 - [x] Chunk 0: runtime trial and stock baseline (closed 2026-11-30. Runtime support confirmed on llama-server and vLLM, Ollama does not use a drafter. Notebook 18: the T4's power cap throttles plain vLLM decoding, so the fallback applies: llama.cpp on CPU carries the speedup numbers, vLLM reports tokens per pass with clocks logged. The stock baseline is measured in chunk 7 on llama.cpp)
 - [x] Chunk 1: drafter build (2026-11-29, done before chunk 0)
 - [x] Chunk 2: acceptance on chat text, offline n-gram simulation (2026-11-29; n-gram replay run on the laptop, model-drafter runs in chunk 7)
-- [ ] Chunk 3: drafter continued pretraining (notebook 19 built 2026-11-30; smoke run next)
+- [ ] Chunk 3: drafter continued pretraining (notebook 19; smoke run 2026-11-30; main run next: 100 + 323 steps, the step rule)
 - [ ] Chunk 4: distillation data
 - [ ] Chunk 5: distillation code
 - [ ] Chunk 6: distillation smoke and main run
