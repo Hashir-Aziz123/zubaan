@@ -83,7 +83,7 @@ Was Stage 4 before 2026-11-25. The target is the Stage 4 model. Plan (approved 2
 - [x] Runtime support (chunk 0): llama-server and vLLM 0.34 both run a drafter with the extended vocabulary, and n-gram; Ollama 0.40.16 stores a drafter but does not use it
 - [x] vLLM no-drafter baseline (chunk 0, closed 2026-11-30): notebook 18 found the T4's software power cap holds plain decoding at 300 to 400 MHz, so vLLM speedups are not claimed; llama.cpp on CPU carries the speedup numbers, vLLM reports tokens per pass with the GPU clock logged
 - [x] Extend Qwen3-0.6B with the same tokenizer (chunk 1, drafter gate passed against the Stage 4 model)
-- [ ] Train the drafter: continued pretraining, then distillation on the Stage 4 target's outputs (chunks 3 to 6)
+- [ ] Train the drafter: continued pretraining (chunk 3, done 2026-11-30: Urdu chat acceptance 0.14 to 0.64), then distillation on the Stage 4 target's outputs (chunks 4 to 6)
 - [x] n-gram drafter, offline replay (chunk 2): matches vLLM's measured accepted tokens; measured speed in chunk 7
 - [x] Acceptance on chat replies, reply tokens only (chunk 2, code); runs for every drafter in chunk 7
 - [ ] Acceptance and words per second before and after, Urdu versus English (chunk 7)

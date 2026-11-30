@@ -13,12 +13,14 @@ Done on 2026-11-29:
   - **The no-drafter baselines are invalid.** They ran about 3.4x slower per token, on a different fp16 path (the two drafter runs agree 58 of 58), so no speedup from that run is used. Cause found by notebook 18 (below).
 - **Notebook 18 (2026-11-30, `reports/vllm_baseline/`): chunk 0 closed.** No vLLM setting fixed the slow baseline. The cause is the T4's software power cap (clock reason `0x4`): plain decoding sat at 300 to 400 MHz of 1,590, while the n-gram run held about 700 and eager mode about 1,400. Same speed first and last, so not drift. Decision: llama.cpp on CPU carries the speedup claims; vLLM reports tokens per pass with the GPU clock logged, and no vLLM speedup is claimed unless clocks match. Full write-up: `docs/decisions.md`, "chunk 0 result: the T4's power cap".
 - **GPU probe ready:** `probe_gpu_limits` in `draft/speed.py`, cell `GPU_PROBE` in `notebooks/draft_cells.py`. It records power limits and whether Kaggle allows raising the power limit or locking the clock, then resets both. Goes into the chunk 3 notebook (19).
-- Kaggle GPU time used in Stage 5 so far: about 2.2 hours (notebooks 17, 18 and the 19 smoke run), of the 10 to 12 planned (ceiling 15).
+- Kaggle GPU time used in Stage 5 so far: about 5.8 hours (notebooks 17, 18, 19 smoke and main), of the 10 to 12 planned (ceiling 15).
+
+- **Chunk 3 closed (notebook 19 main run, `reports/drafter_cpt/`).** 100 + 323 steps in one session (about 3.6 GPU hours). Acceptance against the Stage 4 model, Urdu chat answers without loops, thinking off: 0.142 untrained, 0.637 after (English 0.705); FLORES Urdu 0.114 to 0.606. English chat and thinking text slightly lower (about 0.05), FLORES English higher. Decision: distillation next, no longer pretraining for now. Write-up: `docs/decisions.md`, "chunk 3 result".
 
 ## Next steps
 
-1. **Chunk 3: drafter continued pretraining, notebook 19, main run** (`notebooks/19_drafter_cpt.ipynb`, set up for the main run: `MODE = "main"`, Hub repo `hashiraziz21/zubaan-drafter-ckpt`, micro batch 1, checkpointing off, 100 + 323 steps by the step rule). The smoke run (2026-11-30) gave the speed and the GPU probe (clocks cannot be locked on Kaggle); a generator bug stopped it before acceptance, now fixed (`docs/decisions.md`, "chunk 3: smoke run result"). Kaggle: GPU T4 x2, internet on, inputs = outputs of `14_tune_sft` and `15_tune_eval`, secret HF_TOKEN. About 3.2 hours. Send back `drafter_cpt_results.zip` (into `reports/`) and keep the notebook's output saved (the merged drafter is the distillation notebook's input). If the session ends early, run it again unchanged: it resumes from the Hub.
-2. Then chunks 4 to 8 in order (plan, "Chunks"). Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15.
+1. **Chunk 4: distillation data notebook (20)** and **chunk 5: `draft/distill.py`** (laptop). Claude builds both; the author then runs notebook 20 on Kaggle.
+2. Then chunks 6 to 8 in order (plan, "Chunks"). Chunk 7 should try the short n-gram settings the replay favours (vLLM n 1 to 3; llama `ngram-simple` n 2 or 3) next to the defaults. Budget about 10 to 12 GPU hours, ceiling 15; about 5.8 used.
 
 Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide `docs/stage3-control-run.md`, about 10 Kaggle GPU hours, needs a new private Hub repo). Optional later Stage 4 data round (not a blocker).
 
@@ -50,8 +52,9 @@ Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide 
 ## Kaggle and Hub facts
 
 - Hub repos (private): `hashiraziz21/zubaan-qwen3-ckpt` (Stage 3), `hashiraziz21/zubaan-qwen3-tune-ckpt` (Stage 4) and its `-smoke` twin. Token only as a Kaggle secret.
-- Notebook pins: 19 `d4dbac8` (main run; smoke ran on `515da08`), 18 `4618956`, 17 `b240293`, 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
-- Notebook 07's output (`adapted/model/`) and notebook 14's output (`tuned/model/`, the Stage 4 model) must stay saved; later notebooks take them as inputs.
+- Notebook pins: 19 `d4dbac8` (main run, done; smoke ran on `515da08`), 18 `4618956`, 17 `b240293`, 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
+- Notebook 07's output (`adapted/model/`), notebook 14's output (`tuned/model/`, the Stage 4 model) and notebook 19's output (`drafter_cpt/model/`, the trained drafter) must stay saved; later notebooks take them as inputs.
+- Hub repo `hashiraziz21/zubaan-drafter-ckpt` (private): notebook 19's checkpoints.
 - GPU notebooks need the accelerator set in Session options. vLLM notebooks need GPU T4 x2 and internet on.
 
 ## Files you have locally (gitignored)

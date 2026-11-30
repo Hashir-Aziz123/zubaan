@@ -751,3 +751,44 @@ Smoke run on Kaggle (2x Tesla T4, commit `515da08`, torch 2.11.0+cu130, transfor
 **Main run settings, from the rule fixed before the smoke run:** the full 100 + 700 steps would take about 5.2 hours of training, above the 2.75-hour limit. So phase B is shortened to fit: total steps = 2.75 / 0.65 x 100 = 423 (rounded down), phase B = 423 - 100 = 323. Micro batch 1, gradient checkpointing off. That is 423 x 32 = 13,536 blocks, about 0.78 of an epoch (Stage 3's target model saw about 1.47). The drafter therefore gets less training than the target did; this is recorded next to its acceptance. The full schedule stays possible later if the acceptance gain looks unfinished (about 5.6 GPU hours).
 
 **Notebook changes:** the untrained drafter's acceptance now runs before training in both modes, so a problem there shows in minutes; the trained drafter's after the merge. The smoke run is not repeated: the main run measures everything the smoke run would still have shown. A Hub repo given to the generator also sets `MODE = "main"`.
+
+## Stage 5, chunk 3 result: continued pretraining of the drafter (notebook 19, 2026-11-30)
+
+Main run on Kaggle (2x Tesla T4, commit `d4dbac8`, the smoke run's versions). Drafter weights sha256 `eedd53c7...`, the same as the smoke run, so the rebuild is deterministic. Training ran 100 + 323 steps to the end in one session, no resume. Results: `reports/drafter_cpt/` (gitignored).
+
+**Training.**
+
+- About 3.0 hours of training against the 2.75 projected. Phase B ran at about 1,290 tokens/s, against the speed trial's 1,398; the evals and Hub uploads add the rest. The session took about 3.6 hours with install, build, data, merge and both acceptance runs.
+- Peak GPU memory 7.6 GB in phase A, 8.7 GB in phase B. Every logged loss and gradient norm is finite; the loss went from 6.9 (step 10) to about 3.0 (step 423).
+- Held-out Urdu Wikipedia, bits per character: 2.445 after phase A (step 100), then 1.882, 1.730, 1.674 and 1.668 (steps 200, 300, 400, 423). The 1.7B target in Stage 3 read 2.413, 1.799, 1.679 and 1.616 at the same steps, on a longer schedule. The curve is flattening but not flat: 0.056 from step 300 to 400, 0.006 over the last 23 steps at the lowest learning rate.
+- English FLORES bits per character: 1.282 after phase A, 1.182 at the end. Phase A changes only the new rows, so the step-100 value is close to the stock model's; English was not damaged.
+- The merged drafter passed the drafter gate against the Stage 4 model.
+
+**Acceptance against the Stage 4 model** (teacher-forced, float16, T4; alpha is the mean per-token acceptance with its 95% interval; "no loop" leaves out the replies that loop):
+
+| Text | Untrained | After continued pretraining |
+| --- | --- | --- |
+| FLORES Urdu (1,012 sentences) | 0.114 [0.112, 0.116] | **0.606** [0.604, 0.608] |
+| FLORES English | 0.627 [0.623, 0.630] | **0.679** [0.676, 0.682] |
+| Chat, Urdu answers, thinking off, no loop (26 replies) | 0.142 [0.073, 0.227] | **0.637** [0.594, 0.683] |
+| Chat, Urdu answers, thinking on, no loop (17) | 0.243 [0.160, 0.315] | **0.657** [0.616, 0.687] |
+| Chat, Urdu thinking text, no loop (17) | 0.751 [0.719, 0.785] | 0.714 [0.679, 0.749] |
+| Chat, English answers, thinking off (19) | 0.742 [0.722, 0.762] | 0.705 [0.687, 0.731] |
+| Chat, English answers, thinking on, no loop (18) | 0.792 [0.770, 0.822] | 0.754 [0.730, 0.786] |
+| Chat, English thinking text, no loop (18) | 0.783 [0.751, 0.807] | 0.721 [0.674, 0.757] |
+
+All replies, loops included, give Urdu answers 0.867 (thinking off) and 0.881 (on): the drafter predicts the target's loops easily. The no-loop rows are the honest figure and the ones reported.
+
+**What it shows:**
+
+- **The first half of success check 3 passes.** On the Stage 4 model's Urdu chat answers, the drafter after continued pretraining is above the untrained one with non-overlapping 95% intervals, thinking off and on.
+- **Urdu is now close to English on the same drafter.** Thinking off, no loop: Urdu answers 0.637, English 0.705 (untrained: 0.142 against 0.742). On FLORES: 0.606 against 0.679. Both languages share the tokenizer, but an Urdu token covers more text, so these are per-token rates, not a speed comparison.
+- **English chat and thinking text went down a little** (0.04 to 0.06 in every such row; each pair of intervals overlaps, but the direction is the same in all five). FLORES English went up. Likely reason: training on Wikipedia text moved the drafter toward encyclopedic prose and away from the chat model's style. Distillation on the target's own replies is meant for exactly this; its data is 20% English and half thinking on (Stage 4 conversations: 4,000 Urdu off, 3,854 Urdu on, 1,000 English off, 1,000 English on).
+- **Modelled speedup** (Stage 1 formula, draft cost 0.348 from the parameter ratio, best draft length): Urdu answers, no loop, from 0.83 to 1.21 (thinking off) and 0.90 to 1.21 (on), at k = 1; English stays at about 1.35. Modelled, not measured: chunk 7 measures words per second on llama.cpp.
+
+**Decision: go on to distillation with this drafter; no longer continued pretraining for now.**
+
+- Reasons: the step that matters (Urdu chat acceptance) improved by about 0.5 and passes its check; the remaining gap is on chat-style text, which distillation trains directly; and finishing the full schedule would cost about 2.5 more GPU hours for a curve that is already flattening.
+- If the distilled drafter's Urdu FLORES acceptance stays well below English, the longer schedule can be run later from the Hub checkpoint.
+- The notebook 19 output (the merged drafter, `drafter_cpt/model/`) must stay saved: it is the distillation notebook's input.
+- GPU time: about 3.6 hours (main run). Stage 5 so far: about 5.8 of the 10 to 12 planned (ceiling 15). Chunk 3 used about 3.8 against 3 to 4.
