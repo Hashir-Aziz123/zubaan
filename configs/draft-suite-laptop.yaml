@@ -1,0 +1,50 @@
+# Stage 5 chunk 7: words per second on the laptop CPU, llama-server b12477, every setup in turn.
+#   uv run zubaan draft suite --config configs/draft-suite-laptop.yaml
+# Resumable: a finished setup's JSON in output_dir is kept, so the suite can be stopped and run
+# again later. The first setup runs once more at the end (stage4_none_repeat) to measure drift.
+# Every model is Q8_0 so quantization does not differ between the setups compared; the last two
+# setups are the Q4_K_M deployment pair. Greedy, thinking off, one request at a time, the 58
+# chat-check prompts that have a reply language (39 Urdu, 19 English).
+#
+# Files:
+#   Stage 4 Q8_0 and Q4_K_M: notebook 16's output (qwen3-1.7b-urdu-chat-*.gguf)
+#   distilled drafter: zubaan export gguf --config configs/export-drafter-distilled.yaml
+#   stock pair: Qwen/Qwen3-1.7B-GGUF and Qwen/Qwen3-0.6B-GGUF, the official Q8_0 files
+
+draft_suite:
+  output_dir: reports/draft_suite
+  llama_cpp_dir: tools/llama.cpp-b12477
+  threads: 4            # physical cores of the laptop's i5-8400H
+  ctx_size: 4096
+  max_tokens: 256
+  enable_thinking: false
+  warmup: 2
+  repeat_first: true
+  setups:
+    - label: stage4_none
+      gguf: outputs/adapted-export/qwen3-1.7b-urdu-chat-Q8_0.gguf
+    - label: stage4_distilled
+      gguf: outputs/adapted-export/qwen3-1.7b-urdu-chat-Q8_0.gguf
+      draft_gguf: outputs/distilled/export/qwen3-0.6b-urdu-drafter-distilled-Q8_0.gguf
+      draft_max: 3
+      baseline: stage4_none
+    - label: stage4_ngram
+      gguf: outputs/adapted-export/qwen3-1.7b-urdu-chat-Q8_0.gguf
+      spec_type: ngram-simple
+      # n 2, m 4: the best llama.cpp setting of the chunk 2 replay on Stage 4's chat replies
+      extra_args: [--spec-ngram-simple-size-n, "2", --spec-ngram-simple-size-m, "4"]
+      baseline: stage4_none
+    - label: stock_none
+      gguf: outputs/base-gguf/Qwen3-1.7B-Q8_0.gguf
+    - label: stock_draft
+      gguf: outputs/base-gguf/Qwen3-1.7B-Q8_0.gguf
+      draft_gguf: outputs/base-gguf/Qwen3-0.6B-Q8_0.gguf
+      draft_max: 3
+      baseline: stock_none
+    - label: stage4_q4_none
+      gguf: outputs/adapted-export/qwen3-1.7b-urdu-chat-Q4_K_M.gguf
+    - label: stage4_q4_distilled
+      gguf: outputs/adapted-export/qwen3-1.7b-urdu-chat-Q4_K_M.gguf
+      draft_gguf: outputs/distilled/export/qwen3-0.6b-urdu-drafter-distilled-Q4_K_M.gguf
+      draft_max: 3
+      baseline: stage4_q4_none

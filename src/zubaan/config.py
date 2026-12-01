@@ -409,6 +409,10 @@ class DraftSpeedConfig(BaseModel):
         default=None, description="llama-server --spec-type (draft-simple, ngram-simple, ...)"
     )
     draft_max: int | None = Field(default=None, description="llama-server --spec-draft-n-max")
+    extra_args: list[str] = Field(
+        default_factory=list,
+        description="More llama-server arguments, e.g. --spec-ngram-simple-size-n 2",
+    )
     llama_cpp_dir: Path = Path("tools/llama.cpp-b12477")
     llama_cpp_bin: Path | None = None
     threads: int | None = None
@@ -421,6 +425,59 @@ class DraftSpeedConfig(BaseModel):
     enable_thinking: bool = False
     warmup: int = Field(default=2, ge=0)
     output: Path = Path("reports/draft_speed.json")
+
+
+class SpeedSetup(BaseModel):
+    """One llama-server setup of a speed suite: a target GGUF, with or without a drafter."""
+
+    label: str = Field(pattern=r"^[A-Za-z0-9_.-]+$", description="Name, also the result file name")
+    gguf: Path = Field(description="Target GGUF")
+    draft_gguf: Path | None = Field(default=None, description="Draft model GGUF (-md)")
+    spec_type: str | None = Field(default=None, description="llama-server --spec-type")
+    draft_max: int | None = Field(default=None, description="llama-server --spec-draft-n-max")
+    extra_args: list[str] = Field(default_factory=list)
+    baseline: str | None = Field(
+        default=None, description="Label of the same target without a drafter (for the speedup)"
+    )
+
+
+class DraftSuiteConfig(BaseModel):
+    """Several llama-server setups measured one after another (zubaan draft suite).
+
+    The shared settings apply to every setup. A setup whose result file exists with the same
+    settings is kept, so a stopped suite continues where it stopped.
+    """
+
+    setups: list[SpeedSetup] = Field(min_length=1)
+    output_dir: Path = Path("reports/draft_suite")
+    repeat_first: bool = Field(
+        default=True, description="Run the first setup again at the end, to measure drift"
+    )
+    n_boot: int = Field(default=2000, ge=100, description="Bootstrap resamples for speedup CIs")
+    server_url: str = "http://127.0.0.1:8080"
+    llama_cpp_dir: Path = Path("tools/llama.cpp-b12477")
+    llama_cpp_bin: Path | None = None
+    threads: int | None = None
+    ctx_size: int = 4096
+    prompts: Path | None = Field(default=None, description="Prompt set (default: chat check v1)")
+    per_lang: int | None = None
+    max_tokens: int = Field(default=256, ge=1)
+    enable_thinking: bool = False
+    warmup: int = Field(default=2, ge=0)
+
+    @model_validator(mode="after")
+    def _check_labels(self) -> DraftSuiteConfig:
+        labels = [s.label for s in self.setups]
+        if len(set(labels)) != len(labels):
+            raise ValueError("setup labels must be unique")
+        if self.repeat_first and f"{labels[0]}_repeat" in labels:
+            raise ValueError(f"{labels[0]}_repeat is reserved for the repeat of the first setup")
+        for s in self.setups:
+            if s.baseline is not None and s.baseline not in labels:
+                raise ValueError(f"{s.label}: baseline {s.baseline} is not a setup")
+            if s.baseline == s.label:
+                raise ValueError(f"{s.label} cannot be its own baseline")
+        return self
 
 
 class NgramDrafterSpec(BaseModel):
@@ -543,6 +600,7 @@ class ProjectConfig(BaseModel):
     tune: TuneConfig | None = None
     draft_build: DraftBuildConfig | None = None
     draft_speed: DraftSpeedConfig | None = None
+    draft_suite: DraftSuiteConfig | None = None
     draft_ngram: DraftNgramConfig | None = None
     draft_distill: DistillConfig | None = None
 

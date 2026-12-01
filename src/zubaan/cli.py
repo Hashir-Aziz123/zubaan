@@ -1175,6 +1175,23 @@ def draft_speed(
     console.print(f"Saved {cfg.output}")
 
 
+@draft_app.command("suite")
+def draft_suite(
+    config: Annotated[Path, typer.Option("--config", exists=True, help="YAML with draft_suite:")],
+    json_out: Annotated[bool, typer.Option("--json", help="Print the summary as JSON")] = False,
+) -> None:
+    """Several llama-server setups one after another, resumable, with a drift repeat."""
+    from zubaan.draft.suite import run_suite, suite_markdown
+
+    cfg = _section(config, "draft_suite")
+    summary = run_suite(cfg, log=console.print)
+    if json_out:
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
+        return
+    console.print(suite_markdown(summary))
+    console.print(f"Saved {cfg.output_dir / 'suite_summary.md'}")
+
+
 @draft_app.command("ngram")
 def draft_ngram(
     chat: Annotated[

@@ -419,6 +419,7 @@ def run_speed(cfg, log: Callable[[str], None] = print, stream: Stream = http_str
             cfg.spec_type,
             None if cfg.draft_gguf is None else str(cfg.draft_gguf),
             cfg.draft_max,
+            cfg.extra_args,
         )
         log_path = cfg.output.with_suffix(".server.log")
         log(f"starting: {' '.join(cmd[1:])} (log: {log_path})")

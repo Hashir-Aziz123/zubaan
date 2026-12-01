@@ -944,3 +944,26 @@ Main run on Kaggle (2x Tesla T4, commit `6dc45ef`, loss tvd, 1 epoch, Hub `hashi
   - Urdu imatrix (200,056 characters, 40 chunks).
   - Q8_0 650 MB, Q4_K_M 405 MB, in `outputs/distilled/export/`.
   - The first attempt was stopped by Claude Code when the laptop ran low on memory, during the imatrix step; the rerun with other programs closed finished.
+
+## Stage 5, chunk 7: the laptop speed suite, design (2026-12-01)
+
+- **Every model is Q8_0 (decided by the author, 2026-12-01).** The stock target is Qwen's official `Qwen3-1.7B-Q8_0.gguf` and its official repo has no Q4_K_M, so the stock pair (with the official `Qwen3-0.6B-Q8_0.gguf`), the Stage 4 target (notebook 16's Q8_0) and the distilled drafter all run at Q8_0, and quantization does not differ between the setups compared. One extra pair, Stage 4 Q4_K_M with the distilled drafter Q4_K_M against Stage 4 Q4_K_M alone, is the deployment setting: it gets its own speedup, and is not used for the stock comparison.
+- **`zubaan draft suite`** (`draft/suite.py`, `configs/draft-suite-laptop.yaml`) runs the setups one after another, each with its own llama-server, so only one model pair is in memory. A finished setup's JSON is kept when its settings match, so the suite can be stopped and continued; a result measured with other settings stops the run instead of being mixed in.
+- **Setups**, in this order, so each drafter runs right after its baseline:
+  - `stage4_none`;
+  - `stage4_distilled` (draft max 3, as in chunk 0);
+  - `stage4_ngram` (`ngram-simple` n 2, m 4: the best llama.cpp setting of the chunk 2 replay on the no-loop Urdu answers);
+  - `stock_none`;
+  - `stock_draft`;
+  - `stage4_q4_none`;
+  - `stage4_q4_distilled`;
+  - `stage4_none_repeat`.
+  The untrained and continued-pretraining drafters are compared by teacher-forced acceptance (notebooks 19 and 21), not by speed.
+- **Settings:** greedy, thinking off, one request at a time, at most 256 tokens, the 58 chat-check prompts with a reply language (39 Urdu, 19 English), 4 threads (the i5-8400H's physical cores), two warm-up chats.
+- **Speedup with an interval.** Speedup = (W_s / T_s) / (W_b / T_b), words and request seconds summed over the prompts both runs answered; with identical replies it is T_b / T_s. The 95% interval is a paired bootstrap over prompts (each prompt's two runs resampled together), because prompts differ in length far more than one prompt's two runs do.
+- **Drift and determinism.** `stage4_none_repeat` gives the repeat's words per second over the first run's, per language. Its replies must also be identical to the first run's.
+- **Smoke run** (laptop, Q4_K_M files, one prompt per language, at most 48 tokens): every setup started and ran.
+  - The n-gram server drafted 4 tokens per step, so `--spec-ngram-simple-size-m 4` took effect (the default is 48).
+  - Every reply was identical to the baseline's.
+  - The repeat's replies were identical to the first run's.
+  - Its speeds are noise (6-word replies) and are not used.
