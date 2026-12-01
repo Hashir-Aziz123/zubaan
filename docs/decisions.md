@@ -866,3 +866,23 @@ Notebook 21 runs `zubaan draft distill` on Kaggle's two T4s (drafter on the firs
 - **The rule for the length:** one epoch if the chosen loss's measured step time projects at most 2.0 hours of training; otherwise the share of an epoch that fits, rounded down to 0.01.
 - **Main run:** Hub preflight, training (resumes from the Hub), `zubaan draft merge`, the drafter gate, then acceptance of the distilled drafter on FLORES devtest and the chat-check replies, measured exactly as notebook 19 measured the untrained and the continued-pretraining drafters. Notebook 19's acceptance files are read from its output so one table holds all three. This finishes success check 3; chunk 7 then measures speed.
 - Each smoke step runs `zubaan draft distill` as its own process, so GPU memory is freed between runs and an out-of-memory trial cannot poison the next.
+
+## Stage 5, chunk 6: smoke run result and the main run's settings (notebook 21, 2026-12-01)
+
+Smoke run on Kaggle (2x Tesla T4, commit `6dc45ef`). Results: `reports/distill_smoke/` (gitignored). Every run finished; no non-finite loss.
+
+- **The data matches the target.** `target_agree` is 0.996 to 0.999 in every held-out group: the training forward pass of the fp16 target picks the reply's next token almost everywhere, so layout, packing and tokenization agree with the vLLM server that wrote the replies.
+- **Memory and speed:** gradient checkpointing off fits. Drafter GPU peak 11.3 to 11.7 GB, target GPU 3.7 GB. 24.6 to 25.5 seconds per step (8 rows of 3,072 tokens), about 960 to 1,000 tokens/s, the same for all three losses.
+- **Held-out replies after 25 steps** (pooled over the Urdu groups; Urdu 53,576 positions, English 17,701):
+
+| Drafter | Urdu top1 | Urdu alpha | English top1 |
+| --- | ---: | ---: | ---: |
+| Chunk 3 drafter, before distillation | 0.7226 | 0.6951 | 0.7607 |
+| fkl | **0.7981** | 0.7871 | 0.8111 |
+| tvd | 0.7957 | **0.7971** | 0.8085 |
+| ce | 0.7957 | 0.7912 | 0.8111 |
+
+- **25 steps (13% of an epoch) already lift held-out Urdu top1 by 0.075 and alpha by about 0.1,** with every loss. English rises too (0.761 to about 0.81), so the chunk 3 drop on English chat text is being repaired, as expected.
+- **The losses are nearly tied.** Urdu top1 differs by 0.0024, inside the rule's 0.005, so the rule falls to Urdu alpha. tvd leads there by 0.006 over ce and 0.010 over fkl; tvd optimizes alpha directly, so leading on alpha is what it should do. By the rule fixed beforehand: **tvd.** This is a choice between near-equals after 25 steps, not evidence that tvd is better at the end of an epoch.
+- **Main run, from the rules:** loss tvd, gradient checkpointing off, 1 epoch. The projection is 196 steps x 25.5 s = 1.39 hours of training, under the 2.0-hour limit. The session should take about 2 hours with loading, 4 evaluations, merge and acceptance. Hub repo `hashiraziz21/zubaan-distill-ckpt`.
+- GPU time: about 1.2 hours (estimate). Stage 5 so far: about 8.2 of the 10 to 12 planned (ceiling 15). The main run (about 2) and notebook 22 (about 1.5 to 2) bring it to about 12.
