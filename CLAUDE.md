@@ -70,7 +70,7 @@ src/zubaan/
                 replayed on text), ngram.py (vLLM and llama.cpp n-gram lookups replayed),
                 replies.py (the target's replies for distillation), distill.py (distillation
                 into the drafter: loss, two-GPU loop, merge), suite.py (several llama-server
-                setups in turn, paired speedups, drift); evaluate.py (planned)
+                setups in turn, paired speedups, drift), evaluate.py (the five success checks)
   bench/        stage 6: runner.py, quality.py (planned)
   report/       charts.py, tax.py, extension.py, adaptation.py (stage 3), tuning.py (stage 4):
                 Markdown reports with PNG charts

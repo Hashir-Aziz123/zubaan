@@ -480,6 +480,35 @@ class DraftSuiteConfig(BaseModel):
         return self
 
 
+class DraftEvaluateConfig(BaseModel):
+    """Stage 5 success checks from saved results (zubaan draft evaluate)."""
+
+    distill_summary: Path = Field(
+        default=Path("reports/distilled/run/distill_summary.json"),
+        description="Notebook 21's run summary (holds the drafter gate)",
+    )
+    drafter_export: Path = Field(
+        default=Path("outputs/distilled/export/export_summary.json"),
+        description="The distilled drafter's GGUF export summary (holds the parity check)",
+    )
+    acceptance: Path = Field(
+        default=Path("reports/distilled/acceptance/summary.json"),
+        description="Teacher-forced acceptance of every drafter (notebook 21)",
+    )
+    suite: Path = Field(
+        default=Path("reports/draft_suite/suite_summary.json"),
+        description="The llama.cpp speed suite summary",
+    )
+    vllm: Path | None = Field(default=None, description="vLLM rows in the suite format, if any")
+    stock_setup: str = "stock_draft"
+    stock_baseline: str | None = "stock_none"
+    stage5_setups: list[str] = Field(
+        default_factory=lambda: ["stage4_distilled", "stage4_ngram"],
+        description="Stage 5 setups for the Urdu gap (same quantization as the stock setup)",
+    )
+    output: Path = Path("reports/draft_evaluate.json")
+
+
 class NgramDrafterSpec(BaseModel):
     """One n-gram drafter setting for the offline replay (see ``draft.ngram``)."""
 
@@ -601,6 +630,7 @@ class ProjectConfig(BaseModel):
     draft_build: DraftBuildConfig | None = None
     draft_speed: DraftSpeedConfig | None = None
     draft_suite: DraftSuiteConfig | None = None
+    draft_evaluate: DraftEvaluateConfig | None = None
     draft_ngram: DraftNgramConfig | None = None
     draft_distill: DistillConfig | None = None
 
