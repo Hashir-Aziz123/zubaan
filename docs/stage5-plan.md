@@ -107,5 +107,5 @@ Chunks 1, 2 and 5 run on the laptop; the n-gram drafter, GGUF export and the CPU
 - [x] Chunk 4: distillation data (closed 2026-11-30, notebook 20: 9,854 greedy replies, 0 failed, 3.6M new tokens; 23% of replies loop, holding 46% of the tokens; kept)
 - [x] Chunk 5: distillation code (2026-11-30: `draft/distill.py`, `zubaan draft distill | merge`; losses fkl, tvd, ce; tests pass on CPU)
 - [x] Chunk 6: distillation (closed 2026-12-01, notebook 21: tvd, 1 epoch. Urdu chat answers, no loop, thinking off: acceptance 0.142 untrained, 0.637 after pretraining, 0.751 distilled; success check 3 passes, intervals separated, thinking off and on)
-- [ ] Chunk 7: evaluation
+- [ ] Chunk 7: evaluation (laptop half done 2026-12-02: n-gram gives the Urdu speedup, 1.35x, 1.15x without loops; the distilled drafter none on CPU; lossless holds for Stage 4 Q8_0, llama.cpp's repacked Q4_K kernels are not batch-invariant. Notebook 22 (vLLM) pending)
 - [ ] Chunk 8: export and write-up

@@ -985,3 +985,71 @@ Main run on Kaggle (2x Tesla T4, commit `6dc45ef`, loss tvd, 1 epoch, Hub `hashi
   3. Distillation: untrained < continued pretraining < distilled on Urdu no-loop chat answers, intervals separated, thinking off and on.
   4. Real speedup: an Urdu speedup whose whole 95% interval is above 1.0. This is stricter than a point estimate above 1.0.
   5. The Urdu gap: Urdu over English words per second for `stock_draft` against the fastest Stage 5 setup in Urdu among the Q8_0 setups (`stage4_distilled`, `stage4_ngram`). Reported, not judged.
+
+## Stage 5, chunk 7 result: the laptop speed suite (2026-12-02)
+
+Laptop: i5-8400H, 4 threads, 8 GB RAM, Windows 10. llama-server b12477, greedy, thinking off, one request at a time, 58 chat-check prompts (39 Urdu, 19 English), at most 256 tokens. Results: `reports/draft_suite/` (gitignored). Claude Code stopped the suite three times when the laptop ran low on memory. Each restart kept the finished setups, and an interrupted setup was measured again from the start.
+
+| Setup | Urdu words/s | English words/s | Urdu speedup [95% CI] | English speedup [95% CI] | Identical to no drafter |
+| --- | ---: | ---: | --- | --- | ---: |
+| Stage 4, no drafter | 6.05 | 6.56 | | | |
+| Stage 4 + distilled drafter (k 3) | 6.15 | 6.02 | 1.017 [0.949, 1.093] | 0.919 [0.885, 0.959] | 58/58 |
+| Stage 4 + n-gram (n 2, m 4) | **8.17** | 6.30 | **1.350 [1.235, 1.465]** | 0.961 [0.939, 0.997] | 58/58 |
+| stock Qwen3-1.7B, no drafter | 2.27 | 5.86 | | | |
+| stock + Qwen3-0.6B (k 3) | 2.19 | 5.29 | 0.965 [0.919, 1.008] | 0.903 [0.850, 0.955] | 54/58 |
+| Stage 4 Q4_K_M, no drafter | 10.55 | 9.70 | | | |
+| Stage 4 Q4_K_M + distilled Q4_K_M | 9.06 | 8.57 | 0.858 [0.769, 0.952] | 0.884 [0.823, 0.937] | 24/58 |
+
+All Q8_0 unless named. The draft acceptance llama-server reports: distilled 0.605 (Urdu) and 0.604 (English); stock drafter 0.651 and 0.583.
+
+- **Drift.** The first setup was run again at the end, about 2.5 hours later. It gave 1.080 times its first Urdu words per second and 0.992 times its English. Its replies were identical in 58 of 58, so the runs are deterministic.
+  - So differences of a few percent between setups that ran far apart are not resolved.
+  - Each drafter setup ran right after its baseline, which limits the drift inside a pair.
+- **Loops.** The speedups split by whether the baseline reply loops or hits the limit (Urdu):
+
+  | Setup | No loop | Loop or limit |
+  | --- | --- | --- |
+  | distilled | 0.917 [0.853, 0.989], n 27 | 1.083 [0.998, 1.180], n 12 |
+  | n-gram | **1.151 [1.086, 1.218]**, n 27 | 1.495 [1.339, 1.655], n 12 |
+  | stock pair | 0.915 [0.835, 0.979], n 10 | 0.972 [0.922, 1.024], n 29 |
+
+  The n-gram speedup holds on ordinary replies; loops make it larger.
+
+**Success checks** (`zubaan draft evaluate`, `reports/draft_evaluate.md`):
+
+1. **Lossless: FAIL as defined (194 of 232 replies identical), and the cause is llama.cpp's kernels, not the drafters.**
+   - The Stage 4 Q8_0 setups were identical in 116 of 116.
+   - The stock Q8_0 pair differed in 4 replies, late in each, at near-tie choices such as a dash or a comma.
+   - The Q4_K_M pair differed in 34 of 58, often early in the reply.
+   - A diagnostic (`reports/draft_suite_q4diag/`) found the cause:
+     - Without any drafter, the Q4_K_M target writes different replies with llama.cpp's weight repacking on and off (17 of 58 identical). Greedy output at Q4_K_M depends on which matrix kernel runs.
+     - With repacking on, n-gram drafting changes replies too (25 of 58 identical). n-gram loads no second model; it only makes the target check several tokens in one batch.
+     - With `--no-repack`, the distilled drafter's replies are identical in 57 of 58.
+   - So llama.cpp's CPU kernels on this build are not batch-invariant. The repacked Q4_K path is strongly so; Q8_0 rarely, at near ties. Speculative decoding checks several tokens in one batch, which takes the other kernel path. Its rule (accept a token only if it is the target's argmax) is unchanged.
+   - The plan's statement that the lossless check is exact on llama.cpp CPU is wrong for this build. Lossless here means "the target's own greedy choice for the batch it was given", not byte-identical output. The differing replies are still the Stage 4 model's greedy text, under a different rounding.
+   - With `--no-repack` the Q4_K_M drafter pair is 0.760 [0.710, 0.808] times as fast as no drafter. Turning repacking off to get identical replies costs speed.
+2. **Vocabulary: PASS.** The drafter gate passes: same tokenizer, 161,669 rows in both. The GGUF has 0 real parity mismatches in 2,045 texts.
+3. **Distillation helps: PASS** (chunk 6): Urdu acceptance 0.142 < 0.637 < 0.751 with thinking off and 0.243 < 0.657 < 0.768 with it on, intervals separated.
+4. **Real speedup: PASS, by the n-gram drafter, not the distilled one.**
+   - Stage 4 + n-gram in Urdu: 1.350 [1.235, 1.465], and 1.151 [1.086, 1.218] on replies without loops. It is lossless here, 58 of 58.
+   - The distilled drafter gives no measured speedup on this CPU. The target accepts about 60% of its drafted tokens, but a 0.6B draft step costs too much next to a 1.7B target step (the plan's main risk).
+   - The stock pair does no better: 0.965 in Urdu, 0.903 in English.
+5. **The Urdu gap (reported).** Urdu words per second divided by English words per second:
+
+   | Setup | Urdu / English | Urdu words/s |
+   | --- | ---: | ---: |
+   | stock pair (today's setup) | 0.413 | 2.19 |
+   | stock, no drafter | 0.387 | 2.27 |
+   | Stage 4, no drafter | 0.923 | 6.05 |
+   | Stage 4 + n-gram | 1.297 | 8.17 |
+
+   - Most of the gain is the tokenizer (Stages 2 to 4): 0.387 to 0.923 without any drafter.
+   - The n-gram drafter adds the rest, from 0.923 to 1.297.
+   - Urdu is 3.74 times as fast as with the stock pair (8.17 against 2.19 words per second).
+   - Caveat: the stock model's Urdu replies hit the 256-token limit in 27 of 39 prompts (Stage 4: 6), so the two targets did not write the same replies. Words per second is still what a user of each setup gets.
+
+- **The Q4_K_M deployment setting.**
+  - Stage 4 Q4_K_M alone writes 10.55 Urdu words per second, faster than any Q8_0 setup.
+  - With the distilled drafter it is slower (0.858).
+  - The diagnostic's Q4_K_M n-gram run wrote 13.81 Urdu words per second, 1.31 times the Q4_K_M baseline. That is the fastest Urdu setup measured, but its replies differ from the baseline's (repacking).
+- **What runs next:** notebook 22 (vLLM tokens per pass for every drafter). Chunk 7 closes with its results.
