@@ -930,3 +930,17 @@ Main run on Kaggle (2x Tesla T4, commit `6dc45ef`, loss tvd, 1 epoch, Hub `hashi
 - **Modelled speedup** (Stage 1 formula, draft cost 0.348 from the parameter ratio, best draft length): Urdu answers 1.21 to 1.31 (thinking off, k = 2) and 1.21 to 1.34 (on); English 1.39 to 1.43. Including the replies that loop, Urdu answers reach 1.68 and 1.77. Modelled only; chunk 7 measures.
 - **Chunk 6 is closed.** The merged drafter is in notebook 21's output (`distilled/run/model/`, float16), which must stay saved.
 - GPU time: about 2.2 hours. Stage 5 so far: about 10.4 of the 10 to 12 planned (ceiling 15).
+
+## Stage 5: the distilled drafter on the laptop and its GGUF (2026-12-01)
+
+- **Download checked:** notebook 21's `distilled/run/model/` is in `outputs/distilled/model/` (gitignored), downloaded file by file through Kaggle's signed links.
+  - `model.safetensors` loads with 310 tensors and 606,016,512 parameters, float16, all finite.
+  - `tokenizer.json` sha256 `0505647d...`, the Stage 3 extended tokenizer's.
+  - The drafter gate passes against the laptop's Stage 4 tokenizer folder.
+  - The metadata records step 196 of 196, tvd, merge logit difference 3.2e-05.
+- **The original rows never moved:** the drafter's first 151,669 embedding rows are bit-identical to the untrained drafter's (bfloat16 there, float16 here: equal after conversion). Only the 10,000 new rows changed (mean absolute change 0.011).
+- **GGUF** (`configs/export-drafter-distilled.yaml`, llama.cpp b12477, laptop):
+  - Parity 2,041 of 2,045 texts identical; the other 4 differ only because their text is not NFC, so 0 real mismatches, as for the target.
+  - Urdu imatrix (200,056 characters, 40 chunks).
+  - Q8_0 650 MB, Q4_K_M 405 MB, in `outputs/distilled/export/`.
+  - The first attempt was stopped by Claude Code when the laptop ran low on memory, during the imatrix step; the rerun with other programs closed finished.
