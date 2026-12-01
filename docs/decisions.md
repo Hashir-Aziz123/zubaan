@@ -967,3 +967,21 @@ Main run on Kaggle (2x Tesla T4, commit `6dc45ef`, loss tvd, 1 epoch, Hub `hashi
   - Every reply was identical to the baseline's.
   - The repeat's replies were identical to the first run's.
   - Its speeds are noise (6-word replies) and are not used.
+
+## Stage 5, chunk 7: notebook 22 and the success checks, design (2026-12-01)
+
+- **Notebook 22** (`notebooks/make_22_notebook.py`, pinned to `4bf6cbc`) serves the Stage 4 model on one T4 with notebook 19's drafter, notebook 21's distilled drafter (k 3, and once with k 5), n-gram (n 2 to 4, k 3, as notebook 17), and the stock pair. It records three things per setup and language:
+  - tokens per target pass, from vLLM's counters;
+  - the replies identical to the same target without a drafter;
+  - words per second with the run's median SM clock.
+  - Settings as the laptop suite: greedy, thinking off, 58 prompts, at most 256 tokens.
+  - No vLLM speedup is claimed (notebook 18's power cap).
+  - The untrained drafter is not served again; notebook 17 measured it (1.12 tokens per pass in Urdu).
+  - A drafter saved in a dtype other than float16 gets a float16 copy first, since a T4 has no bfloat16.
+  - Its `vllm_summary.json` uses the suite's row format, so `zubaan draft evaluate` reads it for the vLLM lossless share.
+- **`zubaan draft evaluate`** (`draft/evaluate.py`) computes the five success checks from the saved files:
+  1. Lossless: every llama.cpp reply identical; the vLLM share is reported, not judged.
+  2. Vocabulary: the drafter gate plus no real GGUF parity mismatch.
+  3. Distillation: untrained < continued pretraining < distilled on Urdu no-loop chat answers, intervals separated, thinking off and on.
+  4. Real speedup: an Urdu speedup whose whole 95% interval is above 1.0. This is stricter than a point estimate above 1.0.
+  5. The Urdu gap: Urdu over English words per second for `stock_draft` against the fastest Stage 5 setup in Urdu among the Q8_0 setups (`stage4_distilled`, `stage4_ngram`). Reported, not judged.

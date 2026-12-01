@@ -36,8 +36,8 @@ md, code = n3.md, n3.code
 
 CHECK_CODE = n3.CHECK_CODE.replace(
     "import zubaan.export.parity  # noqa: F401",
-    "import zubaan.draft.suite  # noqa: F401  (chunk 7 is in this commit)\n"
-    "import zubaan.draft.evaluate  # noqa: F401",
+    "import zubaan.draft.evaluate  # noqa: F401  (chunk 7 is in this commit)\n"
+    "import zubaan.draft.suite  # noqa: F401",
 )
 assert "zubaan.draft.suite" in CHECK_CODE, "notebook 03's check cell changed"
 
@@ -156,7 +156,6 @@ print("measured:", list(results), "| failed:", list(failed))
 SUMMARY = """
 # Rows in the laptop suite's format (zubaan draft evaluate reads them for the lossless share),
 # plus tokens per target pass from vLLM's counters and each run's GPU clock.
-import contextlib
 import shutil
 
 from zubaan.draft.speed import tokens_per_pass, urdu_english_ratio

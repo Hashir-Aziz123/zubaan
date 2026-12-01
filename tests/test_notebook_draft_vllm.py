@@ -122,7 +122,10 @@ def test_summary_writes_rows_for_draft_evaluate(mod, tmp_path, monkeypatch):
         "stage4_none": _res("stage4_none", 2.0),
         "stage4_distilled": _res("stage4_distilled", 1.0, {"urd": c, "eng": c}, text="other"),
     }
+    import contextlib
+
     env = {
+        "contextlib": contextlib,
         "os": os,
         "signal": signal,
         "json": json,
