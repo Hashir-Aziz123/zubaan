@@ -886,3 +886,47 @@ Smoke run on Kaggle (2x Tesla T4, commit `6dc45ef`). Results: `reports/distill_s
 - **The losses are nearly tied.** Urdu top1 differs by 0.0024, inside the rule's 0.005, so the rule falls to Urdu alpha. tvd leads there by 0.006 over ce and 0.010 over fkl; tvd optimizes alpha directly, so leading on alpha is what it should do. By the rule fixed beforehand: **tvd.** This is a choice between near-equals after 25 steps, not evidence that tvd is better at the end of an epoch.
 - **Main run, from the rules:** loss tvd, gradient checkpointing off, 1 epoch. The projection is 196 steps x 25.5 s = 1.39 hours of training, under the 2.0-hour limit. The session should take about 2 hours with loading, 4 evaluations, merge and acceptance. Hub repo `hashiraziz21/zubaan-distill-ckpt`.
 - GPU time: about 1.2 hours (estimate). Stage 5 so far: about 8.2 of the 10 to 12 planned (ceiling 15). The main run (about 2) and notebook 22 (about 1.5 to 2) bring it to about 12.
+
+## Stage 5, chunk 6 result: the distilled drafter (notebook 21 main run, 2026-12-01)
+
+Main run on Kaggle (2x Tesla T4, commit `6dc45ef`, loss tvd, 1 epoch, Hub `hashiraziz21/zubaan-distill-ckpt`). 196 of 196 steps in one session, no resume. Merged in float16, drafter gate passed. Results: `reports/distilled/` (gitignored).
+
+- **Run facts:**
+  - Packing check: 6.8e-05 (float32).
+  - `target_agree` at least 0.995 at every logged step.
+  - Gradient norms at most 0.31, all losses finite.
+  - Training loss (1 - acceptance on the training batch) from about 0.21 to 0.16.
+- **Gradient checkpointing ran on, not off as the smoke run chose** (`run.yaml`). The first cell was probably edited by hand after the first attempt stopped on an empty `HUB_REPO`, and this one value kept its smoke default. It changes speed and memory, not the result: checkpointing recomputes the same activations. Cost: 32.2 s per step instead of 25.5, about 1.75 hours of training instead of 1.39. Drafter GPU peak 3.8 GB, against 11.5 without checkpointing. Session about 2.2 GPU hours.
+- **Held-out replies (alpha):**
+
+| Step | Urdu, no thinking | Urdu, thinking | English, no thinking | English, thinking |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 (chunk 3 drafter) | 0.767 | 0.674 | 0.726 | 0.742 |
+| 50 | 0.848 | 0.795 | 0.797 | 0.821 |
+| 100 | 0.854 | 0.804 | 0.801 | 0.827 |
+| 150 | 0.859 | 0.808 | 0.805 | 0.830 |
+| 196 | 0.861 | 0.811 | 0.805 | 0.832 |
+
+  Most of the gain comes in the first 50 steps; the last 96 add about 0.007. A second epoch would add little.
+
+- **Acceptance against the Stage 4 model, all three drafters** (`zubaan audit acceptance`, teacher-forced, float16; chat rows are replies without loops; 95% intervals):
+
+| Text | Untrained | Continued pretraining | Distilled |
+| --- | --- | --- | --- |
+| Chat, Urdu answers, thinking off | 0.142 [0.073, 0.227] | 0.637 [0.594, 0.683] | **0.751** [0.710, 0.794] |
+| Chat, Urdu answers, thinking on | 0.243 [0.160, 0.315] | 0.657 [0.616, 0.687] | **0.768** [0.736, 0.795] |
+| Chat, Urdu prompts' thinking text | 0.751 [0.719, 0.785] | 0.714 [0.679, 0.749] | **0.811** [0.788, 0.832] |
+| Chat, English answers, thinking off | 0.742 [0.722, 0.762] | 0.705 [0.687, 0.731] | **0.769** [0.748, 0.802] |
+| Chat, English answers, thinking on | 0.792 [0.770, 0.822] | 0.754 [0.730, 0.786] | **0.801** [0.777, 0.835] |
+| Chat, English thinking text | 0.783 [0.751, 0.807] | 0.721 [0.674, 0.757] | **0.801** [0.770, 0.824] |
+| FLORES Urdu | 0.114 [0.112, 0.116] | 0.606 [0.604, 0.608] | **0.627** [0.625, 0.630] |
+| FLORES English | 0.627 [0.623, 0.630] | **0.679** [0.676, 0.682] | 0.672 [0.669, 0.675] |
+
+- **Success check 3 passes.** On the Stage 4 model's Urdu chat answers the distilled drafter is above the continued-pretraining drafter, which is above the untrained one. All three 95% intervals are separated, with thinking off and on.
+- **The Urdu gap on chat text is nearly closed** for the same drafter: Urdu answers 0.751 against English 0.769 with thinking off, 0.768 against 0.801 with thinking on. Untrained, it was 0.142 against 0.742. These are per-token rates with one tokenizer, and an Urdu token carries more text; the speed comparison is chunk 7's.
+- **Chunk 3's English chat drop is repaired:** every English chat row is now above the untrained drafter's.
+- **FLORES English fell slightly** (0.679 to 0.672, intervals just apart): distillation on chat text moves the drafter a little away from encyclopedic English prose. FLORES Urdu still rose.
+- **Greedy top-token match** (what greedy speculative decoding accepts), Urdu answers without loops: 0.649 to 0.745 with thinking off, 0.671 to 0.762 with it on.
+- **Modelled speedup** (Stage 1 formula, draft cost 0.348 from the parameter ratio, best draft length): Urdu answers 1.21 to 1.31 (thinking off, k = 2) and 1.21 to 1.34 (on); English 1.39 to 1.43. Including the replies that loop, Urdu answers reach 1.68 and 1.77. Modelled only; chunk 7 measures.
+- **Chunk 6 is closed.** The merged drafter is in notebook 21's output (`distilled/run/model/`, float16), which must stay saved.
+- GPU time: about 2.2 hours. Stage 5 so far: about 10.4 of the 10 to 12 planned (ceiling 15).
