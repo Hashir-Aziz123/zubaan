@@ -480,6 +480,11 @@ class DistillConfig(BaseModel):
     loss_chunk: int = Field(
         default=256, ge=1, description="Positions per chunk of the 161,669-column logits"
     )
+    trim_loops: bool = Field(
+        default=False,
+        description="Cut each looping training reply after its loop starts (held-out replies "
+        "are never cut)",
+    )
     # Training
     output_dir: Path = Path("outputs/distilled")
     epochs: float = Field(default=1.0, gt=0)

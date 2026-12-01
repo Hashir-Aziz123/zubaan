@@ -277,3 +277,20 @@ def test_cli_distill_and_merge(world, tmp_path):
     r = runner.invoke(cli.app, ["draft", "merge", "--config", str(path)])
     assert r.exit_code == 0, r.output
     assert "trained to step 2" in r.output
+
+
+def test_loop_cut_worked_example_and_trimmed_layout(world):
+    from zubaan.draft.distill import loop_cut
+
+    assert loop_cut("a b a b a b a b", n=2) == 11  # after the third "a b"
+    assert loop_cut("a b c d e f", n=2) is None
+    tok = world["tok"]
+    render, encode = hf_renderer(tok)
+    sentence = "one two three four five six seven eight nine. "
+    rec = reply(1, lang="eng")
+    rec["messages"][-1]["content"] = "Start. " + sentence * 6
+    full = reply_example(rec, render, encode, tok.eos_token)
+    cut = reply_example(rec, render, encode, tok.eos_token, trim_loops=True)
+    assert len(cut) < len(full) and cut.ids == full.ids[: len(cut)]  # a prefix of the real reply
+    tail = tok.decode(cut.ids[cut.n_prompt :])
+    assert "<|im_end|>" not in tail and tail.count("one two") == 3

@@ -39,6 +39,7 @@ Torch, transformers and peft are imported inside the functions that need them.
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -85,6 +86,7 @@ RESUME_FIELDS = (
     "max_len",
     "val_share",
     "loss",
+    "trim_loops",
     "epochs",
     "micro_batch_size",
     "grad_accum",
@@ -142,15 +144,45 @@ def load_replies(path: Path) -> list[dict]:
     return records
 
 
-def reply_example(record: dict, render: Render, encode: Encode, eos: str) -> Example:
+def loop_cut(text: str, n: int = 8, max_repeats: int = 2) -> int | None:
+    """Where a looping reply is cut by ``trim_loops``: the end of the first run of ``n``
+    whitespace-separated words that occurs for the ``max_repeats + 1``-th time, or None.
+
+    The kept text holds the loop's first repetitions, so the drafter still learns that the target
+    repeats itself, without the hundreds of tokens of the same sentence that follow. Example
+    (n = 2, max_repeats = 2): "a b a b a b a b" is cut after the third "a b", at character 11.
+    """
+    words = list(re.finditer(r"\S+", text))
+    seen: dict[tuple[str, ...], int] = {}
+    for i in range(len(words) - n + 1):
+        key = tuple(w.group() for w in words[i : i + n])
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] > max_repeats:
+            return words[i + n - 1].end()
+    return None
+
+
+def reply_example(
+    record: dict, render: Render, encode: Encode, eos: str, trim_loops: bool = False
+) -> Example:
     """One reply as the token layout of ``audit.chat_text``: prompt, raw reply, end token if the
-    reply stopped by itself. ``n_prompt`` marks where the trained reply starts."""
+    reply stopped by itself. ``n_prompt`` marks where the trained reply starts.
+
+    With ``trim_loops`` a looping reply (Stage 4's test) is cut at ``loop_cut`` and treated as
+    unfinished: a prefix of the target's real output, with no end token.
+    """
+    reply = record["messages"][-1]["content"]
+    finish = record.get("finish_reason")
+    if trim_loops and has_loop(reply):
+        cut = loop_cut(reply)
+        if cut is not None:
+            reply, finish = reply[:cut], "length"
     rec = {
         "prompt_id": record["id"],
         "reply_lang": record["lang"],
         "thinking": record["thinking"],
-        "reply": record["messages"][-1]["content"],
-        "finish_reason": record.get("finish_reason"),
+        "reply": reply,
+        "finish_reason": finish,
     }
     text = chat_text(rec, record["messages"][:-1], render, encode, eos)
     return Example(record["id"], text.ids, text.reply_start)
@@ -162,14 +194,19 @@ def group_of(record: dict) -> str:
 
 
 def encode_replies(
-    records: Sequence[dict], render: Render, encode: Encode, eos: str, max_len: int
+    records: Sequence[dict],
+    render: Render,
+    encode: Encode,
+    eos: str,
+    max_len: int,
+    trim_loops: bool = False,
 ) -> tuple[list[Example], dict]:
     """Tokenize reply records; drop (and count) those longer than ``max_len`` tokens."""
     if max_len < 8:
         raise ValueError("max_len must be at least 8 tokens")
     examples, too_long, lengths = [], 0, []
     for rec in records:
-        ex = reply_example(rec, render, encode, eos)
+        ex = reply_example(rec, render, encode, eos, trim_loops)
         if len(ex) > max_len:
             too_long += 1
             continue
@@ -205,10 +242,13 @@ def load_data(cfg: DistillConfig, tokenizer) -> dict:
     records = load_replies(cfg.train_file)
     train_recs = [r for r in records if not is_validation(r, cfg.val_share)]
     val_recs = [r for r in records if is_validation(r, cfg.val_share)]
-    train_ex, train_stats = encode_replies(train_recs, render, encode, eos, cfg.max_len)
+    train_ex, train_stats = encode_replies(
+        train_recs, render, encode, eos, cfg.max_len, cfg.trim_loops
+    )
     val_groups: dict[str, list[Example]] = {}
     val_stats = {}
     for g in sorted({group_of(r) for r in val_recs}):
+        # Held-out replies are never trimmed: they are measured as the target wrote them.
         ex, st = encode_replies(
             [r for r in val_recs if group_of(r) == g], render, encode, eos, cfg.max_len
         )
@@ -430,7 +470,7 @@ def train(
     ckpt_dir = cfg.output_dir / "checkpoints"
     warmup = min(cfg.warmup_steps, total)
     history: list[dict] = []
-    t0, tokens_since = time.time(), 0
+    t0, tokens_since, steps_since = time.time(), 0, 0
     drafter.train()
 
     def write(row: dict) -> None:
@@ -466,12 +506,14 @@ def train(
             optimizer.step()
         optimizer.zero_grad(set_to_none=True)
         done = step + 1
+        steps_since += 1
 
         if done % cfg.log_every == 0 or done == stop:
             dt = max(time.time() - t0, 1e-9)
             row = {
                 "step": done,
                 **{m: sums[m] / max(n_step, 1) for m in METRICS},
+                "step_seconds": dt / steps_since,
                 "lr_lora": optimizer.param_groups[0]["lr"],
                 "grad_norm": grad_norm,
                 "reply_tokens": n_step,
@@ -487,7 +529,7 @@ def train(
                 f"top1 {row['top1']:.3f} grad {grad_norm:.2f} epoch {row['epoch']:.2f} "
                 f"{row['tokens_per_s']:.0f} tok/s"
             )
-            t0, tokens_since = time.time(), 0
+            t0, tokens_since, steps_since = time.time(), 0, 0
         if val_batches and (done % cfg.eval_every == 0 or done == stop):
             metrics = evaluate(drafter, target, val_batches, cfg)
             write({"step": done, "eval": metrics})
@@ -586,6 +628,10 @@ def run_distill(
     if eval_only:
         summary["eval"] = evaluate(peft_model, target, val_batches, cfg)
         log(f"Eval only: {json.dumps(summary['eval'])}")
+        cfg.output_dir.mkdir(parents=True, exist_ok=True)
+        (cfg.output_dir / "eval_only.json").write_text(
+            json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+        )
         return summary
 
     optimizer = build_optimizer(peft_model, handle, cfg)
