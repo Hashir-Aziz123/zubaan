@@ -52,7 +52,7 @@ Optional, any time: the Stage 3 compute-matched control run (notebook 11, guide 
 ## Kaggle and Hub facts
 
 - Hub repos (private): `hashiraziz21/zubaan-qwen3-ckpt` (Stage 3), `hashiraziz21/zubaan-qwen3-tune-ckpt` (Stage 4) and its `-smoke` twin. Token only as a Kaggle secret.
-- Notebook pins: 20 `d61ff35`, 19 `d4dbac8` (main run, done; smoke ran on `515da08`), 18 `4618956`, 17 `b240293`, 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
+- Notebook pins: 21 `6dc45ef` (smoke), 20 `d61ff35`, 19 `d4dbac8` (main run, done; smoke ran on `515da08`), 18 `4618956`, 17 `b240293`, 06 and 07 `98fb1a5`, 08 `8d16b47`, 09 and 10 `59f2708`, 11 `ad7692d`, 12 `751ae11`, 13 `4c73860`, 14 `c5c1309`, 15 `2e0634e`, 16 `aebd864`.
 - Notebook 07's output (`adapted/model/`), notebook 14's output (`tuned/model/`, the Stage 4 model) and notebook 19's output (`drafter_cpt/model/`, the trained drafter) must stay saved; later notebooks take them as inputs.
 - Hub repo `hashiraziz21/zubaan-drafter-ckpt` (private): notebook 19's checkpoints.
 - GPU notebooks need the accelerator set in Session options. vLLM notebooks need GPU T4 x2 and internet on.
