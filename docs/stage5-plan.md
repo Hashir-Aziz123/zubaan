@@ -104,7 +104,7 @@ Chunks 1, 2 and 5 run on the laptop; the n-gram drafter, GGUF export and the CPU
 - [x] Chunk 1: drafter build (2026-11-29, done before chunk 0)
 - [x] Chunk 2: acceptance on chat text, offline n-gram simulation (2026-11-29; n-gram replay run on the laptop, model-drafter runs in chunk 7)
 - [x] Chunk 3: drafter continued pretraining (closed 2026-11-30, notebook 19: 100 + 323 steps by the step rule. Urdu chat answers, no loop, thinking off: acceptance 0.142 untrained, 0.637 after; English chat slightly lower, FLORES English higher. Distillation next, no longer schedule for now)
-- [ ] Chunk 4: distillation data (notebook 20 built 2026-11-30, greedy replies; run next)
+- [x] Chunk 4: distillation data (closed 2026-11-30, notebook 20: 9,854 greedy replies, 0 failed, 3.6M new tokens; 23% of replies loop, holding 46% of the tokens; kept)
 - [x] Chunk 5: distillation code (2026-11-30: `draft/distill.py`, `zubaan draft distill | merge`; losses fkl, tvd, ce; tests pass on CPU)
 - [ ] Chunk 6: distillation smoke and main run
 - [ ] Chunk 7: evaluation

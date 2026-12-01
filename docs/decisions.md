@@ -826,3 +826,28 @@ Notebook 20 has the Stage 4 model answer the user turn of every Stage 4 training
 - **Held-out replies:** Stage 4's split rule (2% of passages, by a hash of the passage id), so these are the passages Stage 4 also held out: the target never trained on them. They are evaluated per language and thinking mode. `--eval-only` measures the chunk 3 drafter on them before training, as the curve's starting point.
 - **Loops are not down-weighted.** The target writes them, so a drafter that predicts them is right. With `fkl`, a position the drafter already predicts well adds almost no gradient anyway. Their counts are in the data summary (`loops`, `cut_at_limit`).
 - **Reused from Stage 4 unchanged:** packing and the packing check, the row sampler, schedule, fp16 scaler, NaN guard, checkpoints, Hub upload, resume (which refuses a changed loss, recipe or data file) and the merge checks (logits unchanged by merging, frozen rows unchanged, tokenizer files unchanged). `merge_tuned` and `check_resume_compatible` gained parameters for this; Stage 4's behaviour is unchanged. The merged drafter's metadata gets a `stage5_distill` entry.
+
+## Stage 5, chunk 4 result: the distillation data (notebook 20, 2026-11-30)
+
+Run on Kaggle (2x Tesla T4, commit `d61ff35`, vLLM 0.34.0, one server per GPU). Input `conversations.jsonl` sha256 `c73ee1a4...`, the same file as the laptop's and notebook 14's. Results: `reports/distill_data/` (gitignored).
+
+- **Every request answered:** 9,854 replies, 0 failed, all kept. 3,619,261 new tokens in 57 minutes (about 1,060 tokens/s over both T4s, half my estimate's low end); the session took about 1.2 GPU hours. The vLLM "EngineDeadError" at the end of one log is the shutdown after the last reply.
+- **Prompts near the measurement texts:** none (Jaccard at most 0.444 against the chat-check prompts; no 8-word overlap with FLORES devtest), as on the laptop.
+- **Counts:**
+
+| Group | Replies | Median new tokens | Cut at the limit | Loops |
+| --- | ---: | ---: | ---: | ---: |
+| Urdu grounded, thinking | 3,854 | 431 | 97 | 1,045 |
+| Urdu grounded, no thinking | 2,000 | 127 | 65 | 501 |
+| Urdu standalone, no thinking | 2,000 | 83 | 210 | 533 |
+| English grounded, thinking | 1,000 | 443 | 9 | 145 |
+| English grounded, no thinking | 500 | 117 | 1 | 4 |
+| English standalone, no thinking | 500 | 83 | 0 | 2 |
+| All | 9,854 | 303 | 382 | 2,230 |
+
+- **Thinking:** 4,822 of the 4,854 thinking replies close their think block and answer; 32 were cut inside the thinking (kept, with no end token, as chunk 5's layout does). The thinking is in English for 3,853 of 3,854 Urdu prompts, as in the Stage 4 data. No reply with thinking off has think tags.
+- **Reply language:** Urdu answers with at least 90% Urdu letters: 3,976 of 4,000 with thinking off, 3,768 of 3,854 with thinking on.
+- **Loops are a large share of the tokens.** 2,230 replies (23%) loop, and they hold 46% of the new tokens: a loop runs on to the limit. That is the greedy target as it is; the honest acceptance figure stays the no-loop one.
+- **Decision: loops stay in the training data, as planned.** They cost training time, not exposure: in one epoch every non-loop token is still seen once. If the smoke run's speed says one epoch does not fit about 2 hours, trimming each looping reply after its loop starts (a prefix of the real output, no end token) is the first cut, before fewer epochs.
+- **Read by Claude (not a native speaker), four random replies:** a short correct-looking Urdu factual answer; an Urdu summary of a passage with English thinking, coherent; an Urdu standalone answer that repeats one sentence until the limit (and calls Hazrat Ali "رضی اللہ تعالی عنہا", the feminine form); an English grounded answer, coherent. The drafter learns to predict the target, errors included, so errors in the text do not matter here.
+- GPU time: about 1.2 hours. Stage 5 so far: about 7.0 of the 10 to 12 planned (ceiling 15).
