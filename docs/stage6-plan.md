@@ -49,10 +49,10 @@ No training and no new model.
 ## Status
 
 - [x] Chunk 0: plan (2026-12-02)
-- [ ] Chunk 1: runner
-- [ ] Chunk 2: prompt sets
-- [ ] Chunk 3: quality table
-- [ ] Chunk 4: laptop runs
-- [ ] Chunk 5: notebook 23 (written; run on Kaggle by the author)
+- [x] Chunk 1: runner (2026-12-02)
+- [x] Chunk 2: prompt sets (2026-12-02)
+- [x] Chunk 3: quality table (2026-12-02; the stock GGUF's quantization cost still to measure)
+- [ ] Chunk 4: laptop runs (3 of 7 setups done; resumable)
+- [ ] Chunk 5: notebook 23 (written and pinned; to be run on Kaggle by the author)
 - [ ] Chunk 6: final report
 - [ ] Chunk 7: release

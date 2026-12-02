@@ -1133,3 +1133,23 @@ The author approved the Stage 6 chunk list in conversation and asked for chunks 
 - **Metrics** (`bench/runner.py`): words per second with the prefill included, decode words per second, time to first token, reading speed (prompt words / TTFT), prompt tokens per word from the server's usage counts, and paired-bootstrap comparisons against the same model without a drafter and against the stock model (`references`), for words per second and for TTFT. Concurrency gives throughput = all reply words / wall seconds.
 - **Quality next to speed from saved results** (`bench/quality_table.py`): bits per character and Belebele of the float models, and the quantization cost of the GGUFs. A quantized file's bits per character is estimated as bpc_float + ln(PPL_q / PPL_f16) x tokens per character / ln 2 and labelled as an estimate.
 - **Code:** `zubaan bench run | prompts | quality`, `configs/bench-laptop.yaml`, notebook 23 (`notebooks/make_23_notebook.py`, pinned to `e67cc99`). The draft speed client now also keeps the prompt's token count.
+
+## Stage 6: chunk 4 interim, 3 of 7 laptop setups (2026-12-02)
+
+The full laptop run (`configs/bench-laptop.yaml`) was stopped by Claude Code's low-memory guard after 3 of 7 setups (`stock_q8`, `stock_q8_ngram`, `stage4_q8`, all three workloads each). The run is resumable and keeps the finished setups; it was not restarted without the author's go-ahead. Remaining: `stage4_q8_ngram`, `stock_q4`, `stage4_q4`, `stage4_q4_ngram` and the drift repeat. The numbers below are interim and are not the chunk 4 result.
+
+- **Two setup findings, before any measurement:**
+  - **llama-server b12477 keeps earlier prompts in a RAM cache** (`--cache-ram`, 8192 MiB by default), so a prompt sent again in a later workload skipped its prefill (TTFT 0.09 s instead of about 0.25 s in a smoke test). `server_args` now defaults to `--cache-ram 0`, so every request pays its own prefill.
+  - **The stock GGUF converted here has an untied `output.weight`** (Q6_K, with a Q4_K `token_embd`), while Qwen's official Q8_0 and the Stage 4 files are tied. The compute per token is the same; the file is about 160 MB larger. Noted because the stock Q4_K_M is not byte-comparable to the Stage 4 one.
+- **Interim results, Q8_0, laptop CPU, 4 threads, words per second with prefill included:**
+
+  | Workload | Stock Urdu | Stage 4 Urdu | Stage 4 / stock, Urdu [95% CI] | Stage 4 / stock, English [95% CI] |
+  | --- | ---: | ---: | --- | --- |
+  | chat_greedy | 2.25 | 6.57 | 2.92 [2.65, 3.24] | 1.12 [1.05, 1.19] |
+  | chat_sampled | 2.25 | 6.58 | 2.92 [2.68, 3.15] | 1.08 [1.01, 1.16] |
+  | summarize | 1.96 | 4.81 | 2.45 [2.36, 2.54] | 1.01 [0.98, 1.04] |
+
+  - **Prompt cost:** Urdu prompt tokens per word fall from 3.25 (stock) to 1.41 (Stage 4) on the summarization set, and the Urdu time to first token from 7.23 s to 3.02 s median (TTFT ratio 2.29). English is unchanged (1.46 tokens per word, TTFT ratio 1.02). Stage 4 reads Urdu prompts at 32 words per second, the same as English; the stock model reads Urdu at 14.
+  - **n-gram on the stock model:** 1.29x Urdu greedy, 1.34x sampled, 1.17x summarize; English 0.95x, 0.76x and 1.00x. Identical replies to no drafter: 36/39 and 18/19 greedy chat.
+  - **Caveat on the chat ratios:** the stock model hits the reply limit on 27 of 39 greedy Urdu chat prompts (Stage 4: 6), mostly by looping, so stock and Stage 4 are timed on different texts. Words per second is fair across tokenizers, but a loop is not a useful reply; the summarization set (stock hit the limit on 11 of 20 Urdu, Stage 4 on 0) has the same issue. The English chat ratios above 1 come from different replies too; on summarization, where the prompts dominate, English is 1.01x.
+- **Quality table** (`zubaan bench quality`, `reports/bench/quality.md`): Urdu bits per character 2.339 stock, 1.718 Stage 3, 1.735 Stage 4 float, 1.744 Stage 4 Q4_K_M (estimated). Missing: the quantization cost of the stock GGUFs; its `zubaan export check` was also stopped by the memory guard.
