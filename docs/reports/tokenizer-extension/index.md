@@ -12,6 +12,7 @@ quality. A cost saving is only a result if quality is shown next to it.
 - GGUF export passes the tokenizer parity check: llama.cpp `b12477` and Hugging Face give identical token ids on 2,041 of 2,045 texts, and the other 4 differ only because the text is not in NFC form (see the GGUF section).
 - After stage 3 training, the extended model needs **2.43x fewer tokens** for the same FLORES Urdu text and scores **0.62 fewer bits per character** than the base (2.339 to 1.718). Belebele Urdu is 34.0% against the base's 33.4%. Whether the gain comes from the new tokens or from the extra Urdu training is not yet known (see the stage 3 section).
 - Stage 4 (a short chat fine-tune) **restored thinking mode**: with thinking on it answered 60 of 60 prompts, against 13 for Stage 3 and 58 for the base. 5 of 5 success checks pass, and FLORES Urdu stays at 1.735 bits per character (Stage 3 1.718). Its Urdu answers are better than the base's but not reliable (read by Claude, not a native speaker).
+- Stage 5 built drafters that share the extended vocabulary. On a laptop CPU the fastest, Stage 4 + n-gram, makes Urdu 1.350 [1.235, 1.465] times as fast as the same model alone. Urdu runs at 8.17 words per second against 2.19 for the stock pair (3.7x), and Urdu words per second divided by English goes from 0.41 to 1.30. Distillation raised the 0.6B drafter's Urdu acceptance from 0.14 (untrained) to 0.75, but on the CPU it gives 1.017 [0.949, 1.093]: the drafter is too large next to a 1.7B target.
 
 ## What was done
 
@@ -223,6 +224,128 @@ Success checks set before training (`docs/stage4-plan.md`):
 
 **Ollama** 0.40.16 on a laptop CPU (Q4_K_M, greedy (temperature 0); num_predict 2048 with thinking, 768 without (notebook 15 limits)): with thinking on (Ollama's default) it answered 4 of 4 prompts (reasoning shown in 4); with `think: false` it answered 4 of 4 prompts. 10 to 15 tokens per second. Ollama uses the chat template embedded in the GGUF, so thinking is on by default and is turned off per request (`think: false`, or `ollama run --think=false`).
 
+## Stage 5: drafters for the Urdu model
+
+In speculative decoding a small *drafter* proposes the next few tokens and the *target* checks
+them all in one forward pass; with greedy decoding the target keeps a drafted token only if it is
+its own top choice. A drafter must share the target's vocabulary exactly, so the stock Qwen3-0.6B
+cannot draft for the Stage 4 model. Stage 5 built two kinds of drafter:
+
+- **A model drafter:** Qwen3-0.6B extended with the same 10,000 Urdu merges, then trained in two
+  phases on Kaggle T4s: continued pretraining with the Stage 3 recipe (Urdu Wikipedia with English
+  replay, 423 steps), then distillation on 9,854 replies the Stage 4 model wrote itself to the
+  Stage 4 training prompts (loss 1 - sum min(p, q), one epoch, the target frozen on the second
+  T4).
+- **An n-gram drafter:** the runtimes' built-in prompt lookup, which copies a continuation of an
+  earlier match of the last few tokens. It needs no model.
+
+Design and reasons: `docs/stage5-plan.md` and `docs/decisions.md`.
+
+**Acceptance** (teacher-forced, per drafted token, against the Stage 4 model) on its Urdu chat
+answers without loops, with 95% intervals:
+
+| Drafter | Thinking off | Thinking on |
+| --- | --- | --- |
+| Qwen3-0.6B extended, untrained | 0.142 [0.073, 0.227] | 0.243 [0.160, 0.315] |
+| after continued pretraining | 0.637 [0.594, 0.683] | 0.657 [0.616, 0.687] |
+| after distillation | 0.751 [0.710, 0.794] | 0.768 [0.736, 0.795] |
+
+**Speed on a laptop CPU** (llama-server b12477, 4 threads of an Intel Core i5-8400H, Q8_0 unless
+named). 58 hand-written chat prompts (39 Urdu, 19 English), greedy, thinking off, at most 256 new
+tokens, one request at a time, each setup right after its baseline. Speedup is words per second
+against the same target without a drafter, with a paired bootstrap interval over prompts; words
+per second, not tokens per second, because the tokenizers differ.
+
+![Words per second per setup on the laptop CPU](drafting_speed.png)
+
+| Setup | Urdu words/s | English words/s | Urdu speedup [95% CI] | English speedup [95% CI] | Replies unchanged |
+| --- | ---: | ---: | --- | --- | ---: |
+| Stage 4, no drafter | 6.05 | 6.56 |  |  |  |
+| Stage 4 + distilled drafter | 6.15 | 6.02 | 1.017 [0.949, 1.093] | 0.919 [0.885, 0.959] | 58/58 |
+| Stage 4 + n-gram | 8.17 | 6.30 | 1.350 [1.235, 1.465] | 0.961 [0.939, 0.997] | 58/58 |
+| stock Qwen3-1.7B, no drafter | 2.27 | 5.86 |  |  |  |
+| stock Qwen3-1.7B + Qwen3-0.6B | 2.19 | 5.29 | 0.965 [0.919, 1.008] | 0.903 [0.850, 0.955] | 54/58 |
+| Stage 4 Q4_K_M, no drafter | 10.55 | 9.70 |  |  |  |
+| Stage 4 Q4_K_M + distilled Q4_K_M | 9.06 | 8.57 | 0.858 [0.769, 0.952] | 0.884 [0.823, 0.937] | 24/58 |
+
+The Urdu speedups split by whether the baseline reply loops (an 8-word run repeated more than twice) or runs to the token limit. Loops are easy to draft:
+
+| Setup | No loop | Loop or limit |
+| --- | --- | --- |
+| Stage 4 + distilled drafter | 0.917 [0.853, 0.989], n 27 | 1.083 [0.998, 1.180], n 12 |
+| Stage 4 + n-gram | 1.151 [1.086, 1.218], n 27 | 1.495 [1.339, 1.655], n 12 |
+| stock Qwen3-1.7B + Qwen3-0.6B | 0.915 [0.835, 0.979], n 10 | 0.972 [0.922, 1.024], n 29 |
+| Stage 4 Q4_K_M + distilled Q4_K_M | 0.818 [0.742, 0.915], n 31 | 0.937 [0.758, 1.086], n 8 |
+
+**On a GPU** (vLLM 0.34.0 on one Tesla T4, float16, the same prompts and
+settings, k 3 unless named). A target pass is one forward pass of the 1.7B model;
+words per pass = words / (generated tokens - accepted drafted tokens).
+
+| Setup | Urdu tokens per pass | Urdu words per pass | English words per pass | Replies unchanged | SM clock (MHz) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stage 4, no drafter | 1 | 0.835 | 0.806 |  | 465 |
+| Stage 4 + continued-pretraining drafter | 2.678 | 2.214 | 2.083 | 53/58 | 1020 |
+| Stage 4 + distilled drafter | 2.958 | 2.460 | 2.232 | 53/58 | 1020 |
+| Stage 4 + distilled drafter, k 5 | 3.691 | 3.110 | 2.701 | 53/58 | 1005 |
+| Stage 4 + n-gram | 1.759 | 1.457 | 0.857 | 53/58 | 960 |
+| stock Qwen3-1.7B, no drafter | 1 | 0.282 | 0.674 |  | 480 |
+| stock Qwen3-1.7B + Qwen3-0.6B | 2.882 | 0.827 | 1.821 | 49/58 | 1035 |
+
+**Are the replies unchanged?** On llama.cpp 194 of 232 drafted replies are identical to the same target's replies without a drafter, so success check 1 fails as the plan defined it. By setup: Stage 4 + distilled drafter 58/58, Stage 4 + n-gram 58/58, stock Qwen3-1.7B + Qwen3-0.6B 54/58, Stage 4 Q4_K_M + distilled Q4_K_M 24/58.
+
+A diagnostic run on the Q4_K_M file found the cause: without any drafter, the Q4_K_M target's replies with llama.cpp's weight repacking on and off are identical in only 17 of 58; n-gram drafting, which loads no second model, changes replies too (25 of 58 identical); with `--no-repack` the distilled drafter's replies are identical in 57 of 58. llama.cpp's CPU kernels on this build are not batch-invariant: checking several drafted tokens in one batch takes another kernel path, which rounds differently, strongly so in the repacked Q4_K path and rarely at Q8_0. The acceptance rule (keep a token only if it is the target's top token) is unchanged, so a changed reply is still the target's own greedy text, under different rounding.
+
+On vLLM 90.0% of drafted replies are identical (reported, not judged). The 4 drafter setups of the Stage 4 model wrote the same 58 replies as each other, n-gram included, so the differences come from the target's verification pass, not from the drafters.
+
+Success checks set before training (`docs/stage5-plan.md`):
+
+1. **Lossless** (fail): 194 of 232 replies identical on llama.cpp (see above).
+2. **Vocabulary** (pass): same tokenizer, 161,669 embedding rows in drafter and target, 0 real GGUF parity mismatches in 2,045 texts.
+3. **Distillation helps** (pass): Urdu acceptance 0.142 < 0.637 < 0.751 (thinking off) and 0.243 < 0.657 < 0.768 (on), intervals separated.
+4. **Real speedup** (pass): Stage 4 + n-gram 1.350 [1.235, 1.465] in Urdu on the laptop CPU.
+5. **The Urdu gap** (reported): Urdu/English words per second 0.413 for the stock pair, 1.297 for Stage 4 + n-gram.
+
+### How to read it
+
+- **The n-gram drafter carries the CPU speedup, and not only through loops.** On Urdu prompts whose reply does not loop it is 1.151 [1.086, 1.218]. It costs almost nothing per step, and Urdu replies repeat more of themselves and of the prompt than English ones do.
+- **The distilled drafter is accepted often but does not pay on a CPU** (1.017 [0.949, 1.093]). A 0.6B draft step costs about a third of a 1.7B target step, which the plan named as its main risk. The stock pair does no better (0.965 [0.919, 1.008]).
+- **Most of the Urdu gain is the tokenizer.** Without any drafter, Urdu/English words per second goes from 0.387 (stock) to 0.923 (Stage 4); Stage 4 + n-gram takes it to 1.297.
+- **Drift.** The first setup, run again at the end of the suite, ran 1.080 times as fast in Urdu and 0.992 in English, with 58 of 58 replies identical. Differences of a few percent between setups far apart in the run are not resolved; each drafter ran right after its own baseline.
+- **On a GPU, Urdu now needs fewer target passes per word than English.** With the distilled drafter the Stage 4 model writes 2.46 Urdu words per target pass (2.23 English); the stock pair writes 0.83 (1.82 English). Tokens per pass cannot be compared across tokenizers; words per pass can.
+- **No vLLM speedup is claimed.** The T4 ran at its power cap throughout; the runs without a drafter got a median SM clock of 465 to 480 MHz and the drafter runs 960 to 1035, so their words-per-second ratios mix the drafter's gain with the clock (notebook 18).
+
+### Serving the Stage 4 model with a drafter
+
+The drafter GGUFs (Q8_0 and Q4_K_M) passed the same tokenizer parity check as the target. With
+llama.cpp's `llama-server` (b12477), n-gram drafting, the fastest Urdu setup measured on CPU:
+
+```bash
+llama-server -m qwen3-1.7b-urdu-chat-Q8_0.gguf --jinja -c 4096 \
+  --spec-type ngram-simple --spec-ngram-simple-size-n 2 --spec-ngram-simple-size-m 4
+```
+
+With the distilled drafter (no speedup on the laptop CPU; on vLLM it made the most words per pass
+at k 3):
+
+```bash
+llama-server -m qwen3-1.7b-urdu-chat-Q8_0.gguf --jinja -c 4096 \
+  -md qwen3-0.6b-urdu-drafter-distilled-Q8_0.gguf --spec-type draft-simple --spec-draft-n-max 3
+```
+
+At Q4_K_M, add `--no-repack` if replies must match the no-drafter replies exactly; it costs
+speed. With vLLM (float16 on a T4), the drafter folder or n-gram goes in `--speculative-config`:
+
+```bash
+vllm serve stage4 --dtype half --max-model-len 4096 --speculative-config \
+  '{"method": "draft_model", "model": "drafter", "num_speculative_tokens": 3}'
+```
+
+Here `stage4` and `drafter` are the two model folders (notebook 14's `tuned/model/` and notebook
+21's `distilled/run/model/`). For n-gram the config is
+`{"method": "ngram", "num_speculative_tokens": 3, "prompt_lookup_min": 2, "prompt_lookup_max": 4}`.
+
+Ollama 0.40.16 stores a `DRAFT` model but does not use it, so it serves the target alone.
+
 ## Limitations
 
 - The stage 2 rows are untrained; the stage 3 section shows the trained model. It is one
@@ -231,6 +354,9 @@ Success checks set before training (`docs/stage4-plan.md`):
 - Stage 4 is one short chat fine-tune on teacher-written data that is about two thirds
   clean in Urdu; its replies were judged by Claude, not a native speaker, and its
   chat numbers are behavior counts on 60 prompts, not a benchmark.
+- Stage 5's speeds are one laptop CPU and one power-capped T4, 58 prompts with greedy
+  decoding and short replies (at most 256 tokens); other hardware, batching or sampling
+  can change which drafter wins.
 - Belebele zero-shot is a coarse test for a 1.7B model: the base model is only a few points above
   chance, and the intervals of the variants overlap.
 - One seed and one Urdu corpus (Wikipedia, which is formal register). Social-media or
@@ -252,4 +378,6 @@ uv run zubaan extend quality --config configs/extend-qwen3.yaml
 uv run zubaan report extend
 # stage 3 (GPU, notebooks 07 to 10): adapt prepare, run, merge, eval; export all and check
 # stage 4 (notebooks 12 to 16): tune check, tune filter (laptop), tune run, tune merge, export all
+# stage 5 (notebooks 17 to 22): draft build, adapt (drafter), draft replies, draft distill,
+#   draft merge, audit acceptance; draft suite and draft evaluate on the laptop
 ```

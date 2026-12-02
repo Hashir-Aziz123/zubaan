@@ -76,7 +76,7 @@ Added 2026-11-25. Stage 3's plain-text training left the adapted model unable to
 
 Later, not part of this stage: support for other model families (SentencePiece tokenizers, untied embedding and head, non-ChatML chat formats).
 
-## Stage 5: draft (2 to 3 weeks)
+## Stage 5: draft (done 2026-12-02)
 
 Was Stage 4 before 2026-11-25. The target is the Stage 4 model. Plan (approved 2026-11-29): `docs/stage5-plan.md`; about 10 to 12 Kaggle GPU hours, ceiling 15.
 
@@ -86,7 +86,8 @@ Was Stage 4 before 2026-11-25. The target is the Stage 4 model. Plan (approved 2
 - [x] Train the drafter: continued pretraining (chunk 3: Urdu chat acceptance 0.14 to 0.64), then distillation on the Stage 4 target's own replies (chunks 4 to 6, done 2026-12-01: 0.75; English chat 0.77)
 - [x] n-gram drafter, offline replay (chunk 2): matches vLLM's measured accepted tokens; measured speed in chunk 7
 - [x] Acceptance on chat replies, reply tokens only (chunk 2, code); runs for every drafter in chunk 7
-- [ ] Acceptance and words per second before and after, Urdu versus English (chunk 7)
+- [x] Acceptance and words per second before and after, Urdu versus English (chunk 7, 2026-12-02): on the laptop CPU n-gram makes Stage 4 Urdu 1.35x as fast (1.15x without loops); the distilled drafter gives no CPU speedup (1.02x) but on vLLM saves the most target passes (2.46 Urdu words per pass, stock pair 0.83); Urdu/English words per second 0.41 (stock pair) to 1.30. Replies change at Q4_K_M and on vLLM from kernel batch variance, not the drafters
+- [x] Drafter GGUF (Q8_0, Q4_K_M) with the parity check, serving commands, `docs/stage5-usage.md`, report section (chunk 8)
 
 ## Stage 6: bench and release (2 weeks)
 

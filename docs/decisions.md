@@ -1101,3 +1101,19 @@ Each pass, the prefill included, makes one token of its own plus the drafted tok
 5. Urdu gap: Urdu/English words per second from 0.413 (stock pair) to 1.297 (Stage 4 + n-gram) on the laptop. In target passes per word on vLLM, the gap reverses.
 
 Chunk 8 (serving commands, usage doc, report) is next.
+
+## Stage 5, chunk 8: export and write-up; Stage 5 closed (2026-12-02)
+
+- **The drafter GGUF was already done** (2026-12-01 entry): Q8_0 650 MB and Q4_K_M 405 MB with an Urdu imatrix, parity 0 real mismatches in 2,045 texts. Nothing new was exported.
+- **The report section goes into the tokenizer-extension report** (`report/drafting.py`, called by `zubaan report extend`), as Stages 3 and 4 did, so one report tells the story from the tokenizer to the drafter. Every number in it is read from the saved results (`draft_evaluate.json`, the laptop suite and its per-setup files, notebook 22's summary and run files, the Q4_K_M diagnostic); the recipe and the serving commands are prose. A new chart shows Urdu and English words per second per laptop setup.
+- **Two functions moved from one-off scripts into the library**, because the report needs them: `draft.suite.loop_split` (the speedup on prompts whose baseline reply loops or hits the limit, and on the others; it reproduces the numbers recorded on 2026-12-02) and `draft.speed.words_per_pass` (added with notebook 22's result).
+- **Serving commands, recommended by measurement:**
+  - On a CPU, llama-server with n-gram (`--spec-type ngram-simple --spec-ngram-simple-size-n 2 --spec-ngram-simple-size-m 4`), the only setup with a measured Urdu speedup.
+  - The distilled drafter (`-md ... --spec-type draft-simple --spec-draft-n-max 3`) is documented as the drafter to try where a draft step is cheap relative to a target step; it is not claimed to be faster anywhere it was measured.
+  - `--no-repack` at Q4_K_M only when replies must match the no-drafter replies exactly, with its measured cost (0.76x).
+  - vLLM `--speculative-config` with the drafter folder or n-gram, k 3.
+  - Ollama: not supported (stores the drafter, never uses it).
+- **Docs:** `docs/stage5-usage.md`; roadmap, README, `docs/index.md`, mkdocs navigation and the `CLAUDE.md` stage table updated.
+- **Not done, by the rules:** nothing was pushed to the Hugging Face Hub. Publishing the distilled drafter (folder and GGUFs) is the author's call.
+- **Stage 5 GPU time:** about 11.5 Kaggle hours against the 10 to 12 planned (ceiling 15).
+- **Stage 5 is closed.** Success checks: vocabulary, distillation and real speedup pass; lossless fails as defined, for a cause found and documented (kernel batch variance in both runtimes); the Urdu gap is reported (0.413 to 1.297 on the laptop).

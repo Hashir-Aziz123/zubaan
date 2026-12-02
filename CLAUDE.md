@@ -23,7 +23,7 @@ The pipeline, one CLI command per stage:
 | `zubaan export` | `gguf` (with tokenizer parity check), `ollama`, `vllm`, `all` | 2 (done; 1.7B parity passed) |
 | `zubaan adapt` | Continued pretraining so the model learns new tokens: new rows, then LoRA, English replay (Kaggle) | 3 (done; optional compute-matched control run pending) |
 | `zubaan tune` | Restore chat behavior: chat check, generated conversations with thinking traces from a larger Qwen3, short SFT (Kaggle) | 4 (done; `docs/stage4-usage.md`) |
-| `zubaan draft` | Drafters sharing the extended vocabulary: distilled small model, n-gram | 5 (in progress: `docs/stage5-plan.md`, approved 2026-11-29) |
+| `zubaan draft` | Drafters sharing the extended vocabulary: distilled small model, n-gram; speed suite and success checks | 5 (done; `docs/stage5-usage.md`) |
 | `zubaan bench` | Benchmarks against running servers with tokenizer-fair metrics | 6 |
 
 Goal of the project for its author: a public, credible demonstration of skill in model inference, serving, and local deployment. Correct measurements and honest reporting matter more than impressive numbers.
@@ -72,8 +72,8 @@ src/zubaan/
                 into the drafter: loss, two-GPU loop, merge), suite.py (several llama-server
                 setups in turn, paired speedups, drift), evaluate.py (the five success checks)
   bench/        stage 6: runner.py, quality.py (planned)
-  report/       charts.py, tax.py, extension.py, adaptation.py (stage 3), tuning.py (stage 4):
-                Markdown reports with PNG charts
+  report/       charts.py, tax.py, extension.py, adaptation.py (stage 3), tuning.py (stage 4),
+                drafting.py (stage 5): Markdown reports with PNG charts
   data/         flores.py: FLORES download; urdu.py: Urdu Wikipedia training corpus
 tests/          pytest; fixtures/ holds tiny text samples; conftest.py has a fake llama.cpp folder
 tools/          llama.cpp release b12477 (converter and binaries), gitignored
