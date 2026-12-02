@@ -125,7 +125,12 @@ SUMMARY = """
 # same prompts. Per run: throughput at each concurrency with the GPU clock.
 import shutil
 
-from zubaan.bench.runner import bench_markdown, summarize_results, throughput_markdown, throughput_rows
+from zubaan.bench.runner import (
+    bench_markdown,
+    summarize_results,
+    throughput_markdown,
+    throughput_rows,
+)
 
 with contextlib.suppress(ProcessLookupError):
     os.killpg(MONITOR_PROC.pid, signal.SIGTERM)
