@@ -1053,3 +1053,51 @@ All Q8_0 unless named. The draft acceptance llama-server reports: distilled 0.60
   - With the distilled drafter it is slower (0.858).
   - The diagnostic's Q4_K_M n-gram run wrote 13.81 Urdu words per second, 1.31 times the Q4_K_M baseline. That is the fastest Urdu setup measured, but its replies differ from the baseline's (repacking).
 - **What runs next:** notebook 22 (vLLM tokens per pass for every drafter). Chunk 7 closes with its results.
+
+## Stage 5, chunk 7 result: the drafters on vLLM, notebook 22 (2026-12-02)
+
+Notebook 22 (pinned to `4bf6cbc`) served the Stage 4 model on one Kaggle T4 with vLLM 0.34.0. It ran each drafter on the same 58 prompts as the laptop suite (greedy, thinking off, at most 256 tokens, k 3 unless named). All 7 setups started; `failed.json` is empty. Both trained drafters passed the gate (161,669 rows each, same tokenizer, same chat template) and were saved in float16.
+
+**Decision: add `words_per_pass` to `draft/speed.py`.** It measures words per target forward pass:
+
+words per pass = words / passes, passes = generated tokens - accepted drafted tokens
+
+Each pass, the prefill included, makes one token of its own plus the drafted tokens it accepts. Tokens per pass cannot be compared across tokenizers: the stock pair's 2.88 Urdu tokens per pass looks close to the distilled drafter's 2.96, but the stock tokenizer uses 3.5 tokens per Urdu word against 1.2.
+
+| Setup | Urdu tokens per pass | Urdu words per pass | English words per pass | Identical to no drafter (Urdu, English) |
+| --- | ---: | ---: | ---: | --- |
+| Stage 4, no drafter | 1 | 0.835 | 0.806 | |
+| + continued-pretraining drafter (nb 19) | 2.678 | 2.214 | 2.083 | 35/39, 18/19 |
+| + distilled drafter (nb 21) | 2.958 | 2.460 | 2.232 | 35/39, 18/19 |
+| + distilled drafter, k 5 | 3.691 | 3.110 | 2.701 | 35/39, 18/19 |
+| + n-gram (n 2 to 4) | 1.759 | 1.457 | 0.857 | 35/39, 18/19 |
+| stock Qwen3-1.7B, no drafter | 1 | 0.282 | 0.674 | |
+| stock + Qwen3-0.6B | 2.882 | 0.827 | 1.821 | 32/39, 17/19 |
+
+- **Distillation shows up on the server.** The distilled drafter makes 2.958 Urdu tokens per pass against 2.678 for the continued-pretraining drafter, 10% more. vLLM's per-token acceptance is 0.653 against 0.559.
+  - Both are above what the teacher-forced acceptance of chunk 6 predicts for k 3: 1 + a + a^2 + a^3 = 2.74 for the distilled drafter (a = 0.751) and 2.30 for the other (a = 0.637).
+  - The chunk 6 numbers are for Urdu answers without loops. These runs include every reply, and loops are easy to draft, so the offline measurement does not overstate acceptance.
+- **The Urdu gap in target passes.**
+  - Stage 4 with the distilled drafter writes 2.460 Urdu words per target pass against 0.827 for the stock pair, 2.97 times as many, and 8.7 times the stock target alone (0.282).
+  - In English the two pairs are 2.232 and 1.821.
+  - So with drafters on a GPU, Urdu needs fewer target passes per word than English. The stock pair needs more than twice as many for Urdu.
+- **Replies changed by drafting are the same for every drafter.**
+  - The four Stage 4 drafter setups (both trained drafters, k 5, and n-gram) wrote identical replies to each other in 58 of 58. They differ from the no-drafter replies in the same 5 prompts. The first difference comes 7 to 201 characters into the reply.
+  - Four drafters with different proposals, including n-gram with no second model, cannot all have picked the same changes. The cause is the target's verification forward pass, which scores several positions in one batch with a different kernel.
+  - This is the vLLM version of the llama.cpp finding above, and the plan expected it for vLLM (chunk 0). Over all drafter rows 90.0% of replies are identical (`zubaan draft evaluate`, reported, not judged).
+  - The stock pair differs in 9 of 58. It has one drafter, so the cross-check cannot be repeated there; 27 of its 39 Urdu replies run to the token limit, which gives a near tie more chances to flip.
+- **No vLLM speedup is claimed, and the clocks show why.**
+  - Every run held the T4 at about 66 W with the power-cap throttle flag set.
+  - The no-drafter runs had a median SM clock of 465 and 480 MHz; every drafter run had 960 to 1035 MHz.
+  - The words-per-second ratios (1.5 to 2.3) therefore mix the drafter's gain with a doubled clock. Notebook 18's decision stands: llama.cpp on the laptop carries the speed claims.
+- **k 5 against k 3.** k 5 gives 25% more tokens per pass than k 3 (3.691 against 2.958) but fewer words per second at the same clock (51.76 against 57.49 Urdu words/s). The extra draft steps cost more than the extra accepted tokens on this GPU, so k 3 stays the default.
+- **n-gram on vLLM** gains in Urdu (1.76 tokens per pass) and almost nothing in English (1.06): Urdu replies repeat more of themselves and of the prompt.
+
+**Chunk 7 is closed.** The success checks with both halves (`configs/draft-evaluate.yaml`, `reports/draft_evaluate.md`):
+1. Lossless: FAIL as defined. llama.cpp: 194 of 232 identical; Stage 4 Q8_0: 116 of 116. vLLM, reported: 0.900. In both runtimes the cause is the kernels' batch variance, not the drafters.
+2. Vocabulary: PASS.
+3. Distillation helps: PASS.
+4. Real speedup: PASS, by n-gram on the laptop (1.350 [1.235, 1.465] in Urdu).
+5. Urdu gap: Urdu/English words per second from 0.413 (stock pair) to 1.297 (Stage 4 + n-gram) on the laptop. In target passes per word on vLLM, the gap reverses.
+
+Chunk 8 (serving commands, usage doc, report) is next.
