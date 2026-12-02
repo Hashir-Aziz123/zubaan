@@ -243,6 +243,25 @@ def test_setup_rows_and_ratios():
     assert "| stage4_draft | urd | 1 | 3.00 |" in md and "| stage4_draft | 0.750 |" in md
 
 
+def test_words_per_pass_counts_target_passes():
+    from zubaan.draft.speed import ACCEPTED_TOKENS, words_per_pass
+
+    recs = [
+        {"lang": "urd", "words": 12, "completion_tokens": 20},
+        {"lang": "urd", "words": 6, "completion_tokens": 10},
+        {"lang": "eng", "words": 5, "completion_tokens": 4},
+    ]
+    # 30 tokens, 18 of them accepted drafts: 12 passes for 18 words
+    res = {"records": recs, "spec_counters": {"urd": {ACCEPTED_TOKENS: 18.0}}}
+    assert words_per_pass(res, "urd") == pytest.approx(1.5)
+    assert words_per_pass(res, "eng") == pytest.approx(5 / 4)  # no counters: one pass per token
+    assert words_per_pass({"records": recs}, "urd") == pytest.approx(18 / 30)
+    with pytest.raises(ValueError, match="no hin records"):
+        words_per_pass(res, "hin")
+    with pytest.raises(ValueError, match="no target pass"):
+        words_per_pass({**res, "spec_counters": {"urd": {ACCEPTED_TOKENS: 30.0}}}, "urd")
+
+
 def test_decode_rates_and_profile():
     from zubaan.draft.speed import decode_rates, rate_profile
 

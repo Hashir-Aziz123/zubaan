@@ -1,0 +1,18 @@
+# Stage 5 success checks from the saved results.
+#   uv run zubaan draft evaluate --config configs/draft-evaluate.yaml
+# Every path is a local result, gitignored:
+#   distill_summary, acceptance: notebook 21's output (draft_distill.zip)
+#   drafter_export: zubaan export gguf --config configs/export-drafter-distilled.yaml
+#   suite: zubaan draft suite --config configs/draft-suite-laptop.yaml
+#   vllm: notebook 22's output (draft_vllm.zip), only reported, not judged
+
+draft_evaluate:
+  distill_summary: reports/distilled/run/distill_summary.json
+  drafter_export: outputs/distilled/export/export_summary.json
+  acceptance: reports/distilled/acceptance/summary.json
+  suite: reports/draft_suite/suite_summary.json
+  vllm: reports/draft_vllm/vllm_summary.json
+  stock_setup: stock_draft
+  stock_baseline: stock_none
+  stage5_setups: [stage4_distilled, stage4_ngram]
+  output: reports/draft_evaluate.json

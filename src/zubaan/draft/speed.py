@@ -485,6 +485,26 @@ def tokens_per_pass(result: dict, lang: str) -> float | None:
     return 1.0 + c.get(ACCEPTED_TOKENS, 0.0) / c[DRAFTS]
 
 
+def words_per_pass(result: dict, lang: str) -> float:
+    """Words per target forward pass, the tokenizer-fair form of ``tokens_per_pass``.
+
+    words per pass = words / passes, passes = generated tokens - accepted drafted tokens
+
+    Each target pass (the prefill included) makes one token of its own plus the drafted tokens it
+    accepts, so without a drafter passes = generated tokens. Tokens per pass cannot be compared
+    across tokenizers; words per pass can.
+    """
+    recs = [r for r in result["records"] if r["lang"] == lang]
+    if not recs:
+        raise ValueError(f"no {lang} records")
+    tokens = sum(r["completion_tokens"] for r in recs)
+    accepted = ((result.get("spec_counters") or {}).get(lang) or {}).get(ACCEPTED_TOKENS, 0.0)
+    passes = tokens - accepted
+    if passes <= 0:
+        raise ValueError(f"{lang}: {tokens} tokens and {accepted} accepted leave no target pass")
+    return sum(r["words"] for r in recs) / passes
+
+
 def setup_rows(results: dict[str, dict], baseline_of: dict[str, str]) -> list[dict]:
     """One row per setup and reply language, with speedup and identical share vs its baseline.
 
