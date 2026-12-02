@@ -613,6 +613,111 @@ class DistillConfig(BaseModel):
         return v
 
 
+class BenchWorkload(BaseModel):
+    """One workload of ``zubaan bench run``: a prompt set and how it is sent.
+
+    ``kind`` chat: the chat-check prompts (``prompts``, default chat check v1) that have a reply
+    language. ``kind`` items: a JSONL file of prepared items (``zubaan bench prompts`` writes the
+    summarization set). Temperature 0 is greedy; otherwise each request gets the seed ``seed``
+    plus a fixed number derived from its id, so a rerun sends the same requests.
+    """
+
+    name: str = Field(pattern=r"^[A-Za-z0-9_.-]+$", description="Name, part of result file names")
+    kind: str = Field(description="chat | items")
+    prompts: Path | None = Field(default=None, description="chat: prompt file (default v1)")
+    items: Path | None = Field(default=None, description="items: JSONL from zubaan bench prompts")
+    per_lang: int | None = Field(default=None, ge=1, description="First n per reply language")
+    max_tokens: int = Field(default=256, ge=1)
+    temperature: float = Field(default=0.0, ge=0)
+    top_p: float = Field(default=1.0, gt=0, le=1)
+    top_k: int | None = None
+    min_p: float | None = None
+    seed: int = 0
+    enable_thinking: bool = False
+    concurrency: int = Field(default=1, ge=1, description="Requests in flight at once")
+
+    @model_validator(mode="after")
+    def _check_kind(self) -> BenchWorkload:
+        if self.kind not in ("chat", "items"):
+            raise ValueError("kind must be chat or items")
+        if self.kind == "items" and self.items is None:
+            raise ValueError(f"{self.name}: kind items needs an items file")
+        return self
+
+
+class BenchConfig(BaseModel):
+    """Every setup on every workload, one llama-server per setup (zubaan bench run).
+
+    Results are written per setup and workload (``<setup>__<workload>.json``); a finished pair
+    with the same settings is kept, so a stopped run continues where it stopped.
+    """
+
+    setups: list[SpeedSetup] = Field(min_length=1)
+    workloads: list[BenchWorkload] = Field(min_length=1)
+    output_dir: Path = Path("reports/bench")
+    repeat_first: bool = Field(
+        default=True,
+        description="Run the first setup's first workload again at the end, to measure drift",
+    )
+    n_boot: int = Field(default=2000, ge=100)
+    server_url: str = "http://127.0.0.1:8080"
+    llama_cpp_dir: Path = Path("tools/llama.cpp-b12477")
+    llama_cpp_bin: Path | None = None
+    threads: int | None = None
+    ctx_size: int = 4096
+    warmup: int = Field(default=2, ge=0)
+    references: dict[str, str] = Field(
+        default_factory=dict,
+        description="Setup -> another setup to compare it with (for example the Stage 4 model "
+        "against the stock model at the same quantization): paired words-per-second and "
+        "time-to-first-token ratios, on the same prompts",
+    )
+
+    @model_validator(mode="after")
+    def _check_names(self) -> BenchConfig:
+        for what, names in (
+            ("setup labels", [s.label for s in self.setups]),
+            ("workload names", [w.name for w in self.workloads]),
+        ):
+            if len(set(names)) != len(names):
+                raise ValueError(f"{what} must be unique")
+        labels = [s.label for s in self.setups]
+        if self.repeat_first and f"{labels[0]}_repeat" in labels:
+            raise ValueError(f"{labels[0]}_repeat is reserved for the drift repeat")
+        for s in self.setups:
+            if s.baseline is not None and (s.baseline not in labels or s.baseline == s.label):
+                raise ValueError(f"{s.label}: baseline {s.baseline} is not another setup")
+            if "__" in s.label:
+                raise ValueError(f"{s.label}: '__' separates setup and workload in file names")
+        for a, b in self.references.items():
+            if a not in labels or b not in labels or a == b:
+                raise ValueError(f"references: {a} -> {b} must name two different setups")
+        return self
+
+
+class BenchQualityConfig(BaseModel):
+    """Quality next to speed: the saved quality results of earlier stages in one table
+    (zubaan bench quality). Missing files are left out and named."""
+
+    base_quality: Path = Field(
+        default=Path("reports/adapt_quality.json"),
+        description="zubaan adapt eval on the base and Stage 3 models (Stage 3)",
+    )
+    tune_quality: Path = Field(
+        default=Path("reports/tune_eval/tune_quality.json"),
+        description="Stage 3 and Stage 4 models with the same protocol (notebook 15)",
+    )
+    export_check: Path = Field(
+        default=Path("reports/export_16/export_check.json"),
+        description="Quantization cost of the Stage 4 GGUFs (notebook 16)",
+    )
+    base_export_check: Path | None = Field(
+        default=Path("outputs/base-gguf/quantized/export_check.json"),
+        description="Quantization cost of the stock GGUF (zubaan export check on the laptop)",
+    )
+    output: Path = Path("reports/bench/quality.json")
+
+
 class ProjectConfig(BaseModel):
     """Top-level config file: any section may be omitted."""
 
@@ -633,6 +738,8 @@ class ProjectConfig(BaseModel):
     draft_evaluate: DraftEvaluateConfig | None = None
     draft_ngram: DraftNgramConfig | None = None
     draft_distill: DistillConfig | None = None
+    bench: BenchConfig | None = None
+    bench_quality: BenchQualityConfig | None = None
 
 
 def load_config(path: str | Path) -> ProjectConfig:

@@ -43,6 +43,10 @@ draft_app = typer.Typer(
     help="Stage 5: drafters that share the extended vocabulary.", no_args_is_help=True
 )
 app.add_typer(draft_app, name="draft")
+bench_app = typer.Typer(
+    help="Stage 6: end-to-end benchmarks with tokenizer-fair metrics.", no_args_is_help=True
+)
+app.add_typer(bench_app, name="bench")
 
 console = Console()
 
@@ -408,11 +412,6 @@ def report_extend(
     except ValueError as e:
         raise typer.BadParameter(str(e)) from e
     console.print(f"Wrote {path}")
-
-
-def _planned(stage: int, what: str) -> None:
-    console.print(f"[yellow]Not implemented yet.[/] Planned for stage {stage}: {what}")
-    raise typer.Exit(code=1)
 
 
 @audit_app.command("acceptance")
@@ -1658,10 +1657,71 @@ def tune_merge(
     console.print("Next: the chat check and the Stage 3 quality checks on it (stage 4, chunk 7).")
 
 
-@app.command()
-def bench() -> None:
-    """Benchmark running servers with tokenizer-fair metrics."""
-    _planned(6, "end-to-end benchmarks")
+@bench_app.command("run")
+def bench_run(
+    config: Annotated[Path, typer.Option("--config", exists=True, help="YAML with bench:")],
+    json_out: Annotated[bool, typer.Option("--json", help="Print the summary as JSON")] = False,
+) -> None:
+    """Every setup on every workload through llama-server, resumable, with a drift repeat."""
+    from zubaan.bench.runner import bench_markdown, run_bench
+
+    cfg = _section(config, "bench")
+    try:
+        summary = run_bench(cfg, log=console.print)
+    except (FileNotFoundError, ValueError) as e:
+        raise typer.BadParameter(str(e)) from e
+    if json_out:
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
+        return
+    console.print(bench_markdown(summary))
+    console.print(f"Saved {cfg.output_dir / 'bench_summary.md'}")
+
+
+@bench_app.command("prompts")
+def bench_prompts(
+    out: Annotated[Path, typer.Option(help="JSONL file to write")] = Path(
+        "data/bench/summarize_v1.jsonl"
+    ),
+    n: Annotated[int, typer.Option(min=1, help="Distinct Belebele passages per language")] = 20,
+) -> None:
+    """The summarization set: the first n Belebele passages, Urdu and English, each with a
+    request to summarize it (needs the audit extra for the datasets package)."""
+    from zubaan.bench.quality import load_belebele
+    from zubaan.bench.runner import summarize_items, write_items
+
+    urd, eng = load_belebele("urd_Arab"), load_belebele("eng_Latn")
+    items = summarize_items(urd, eng, n)
+    source = {"dataset": "facebook/belebele", "split": "test", "passages": n,
+              "license": "CC BY-SA 4.0", "version": 1}  # fmt: skip
+    write_items(items, out, source)
+    words = {lang: [i.prompt_words for i in items if i.lang == lang] for lang in ("urd", "eng")}
+    for lang, w in words.items():
+        console.print(f"{lang}: {len(w)} prompts, {sum(w) / len(w):.0f} words on average")
+    console.print(f"Saved {out}")
+
+
+@bench_app.command("quality")
+def bench_quality(
+    config: Annotated[
+        Optional[Path],  # noqa: UP045
+        typer.Option("--config", exists=True, help="YAML with bench_quality: (else defaults)"),
+    ] = None,
+    json_out: Annotated[bool, typer.Option("--json", help="Print the table as JSON")] = False,
+) -> None:
+    """Quality next to speed: the earlier stages' quality results in one table."""
+    from zubaan.bench.quality_table import quality_markdown, run_quality
+    from zubaan.config import BenchQualityConfig
+
+    cfg = _section(config, "bench_quality") if config else BenchQualityConfig()
+    try:
+        table = run_quality(cfg)
+    except ValueError as e:
+        raise typer.BadParameter(str(e)) from e
+    if json_out:
+        print(json.dumps(table, indent=2, ensure_ascii=False))
+        return
+    console.print(quality_markdown(table))
+    console.print(f"Saved {cfg.output}")
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -1,0 +1,71 @@
+# Stage 6 chunk 4: the end-to-end benchmark on the laptop CPU, llama-server b12477.
+#   uv run zubaan bench prompts --n 20          # data/bench/summarize_v1.jsonl (Belebele passages)
+#   uv run zubaan bench run --config configs/bench-laptop.yaml
+# Resumable: a finished setup and workload is kept, so the run can be stopped and started again.
+# The first setup's first workload runs once more at the end (stock_q8_repeat) to measure drift.
+#
+# Setups: the stock Qwen3-1.7B and the Stage 4 model at the same quantization, each alone and with
+# n-gram drafting (the only drafter that paid on this CPU in Stage 5; it needs no second model, so
+# the stock model can use it too). The distilled drafter is left out: Stage 5 measured it at 1.02x
+# here. Stock Q8_0 is Qwen's official file; stock Q4_K_M is quantized with the same Urdu imatrix
+# as the Stage 4 model (configs/export-base-qwen3-1.7b.yaml), because Qwen publishes no Q4_K_M.
+#
+# Workloads, every one with thinking off and one request at a time:
+#   chat_greedy  the 58 chat-check prompts with a reply language, greedy, 256 tokens (as Stage 5)
+#   chat_sampled 15 Urdu and 15 English of them with Qwen3's non-thinking sampling settings
+#                (0.7 / 0.8 / top-k 20), a fixed seed per request, 512 tokens: longer replies
+#   summarize    20 Belebele passages in Urdu and the same 20 in English, each to be summarized,
+#                greedy, 192 tokens: longer prompts, so time to first token shows the tokenizer
+
+bench:
+  output_dir: reports/bench
+  llama_cpp_dir: tools/llama.cpp-b12477
+  threads: 4            # physical cores of the laptop's i5-8400H
+  ctx_size: 4096
+  warmup: 2
+  repeat_first: true
+  setups:
+    - label: stock_q8
+      gguf: outputs/base-gguf/Qwen3-1.7B-Q8_0.gguf
+    - label: stock_q8_ngram
+      gguf: outputs/base-gguf/Qwen3-1.7B-Q8_0.gguf
+      spec_type: ngram-simple
+      extra_args: [--spec-ngram-simple-size-n, "2", --spec-ngram-simple-size-m, "4"]
+      baseline: stock_q8
+    - label: stage4_q8
+      gguf: outputs/adapted-export/qwen3-1.7b-urdu-chat-Q8_0.gguf
+    - label: stage4_q8_ngram
+      gguf: outputs/adapted-export/qwen3-1.7b-urdu-chat-Q8_0.gguf
+      spec_type: ngram-simple
+      extra_args: [--spec-ngram-simple-size-n, "2", --spec-ngram-simple-size-m, "4"]
+      baseline: stage4_q8
+    - label: stock_q4
+      gguf: outputs/base-gguf/quantized/Qwen3-1.7B-urdu-imatrix-Q4_K_M.gguf
+    - label: stage4_q4
+      gguf: outputs/adapted-export/qwen3-1.7b-urdu-chat-Q4_K_M.gguf
+    - label: stage4_q4_ngram
+      gguf: outputs/adapted-export/qwen3-1.7b-urdu-chat-Q4_K_M.gguf
+      spec_type: ngram-simple
+      extra_args: [--spec-ngram-simple-size-n, "2", --spec-ngram-simple-size-m, "4"]
+      baseline: stage4_q4
+  references:           # Stage 4 against the stock model, same quantization and drafting
+    stage4_q8: stock_q8
+    stage4_q8_ngram: stock_q8_ngram
+    stage4_q4: stock_q4
+  workloads:
+    - name: chat_greedy
+      kind: chat
+      max_tokens: 256
+    - name: chat_sampled
+      kind: chat
+      per_lang: 15
+      max_tokens: 512
+      temperature: 0.7
+      top_p: 0.8
+      top_k: 20
+      min_p: 0.0
+      seed: 0
+    - name: summarize
+      kind: items
+      items: data/bench/summarize_v1.jsonl
+      max_tokens: 192

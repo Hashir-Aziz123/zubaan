@@ -86,6 +86,7 @@ class Timed:
     total_s: float
     completion_tokens: int | None
     timings: dict | None
+    prompt_tokens: int | None = None
 
     @property
     def decode_s(self) -> float | None:
@@ -110,7 +111,7 @@ def stream_chat(
     start = clock()
     first = None
     parts: list[str] = []
-    finish = tokens = timings = None
+    finish = tokens = prompt_tokens = timings = None
     for event in parse_sse(stream(url, body, timeout)):
         for choice in event.get("choices") or []:
             delta = choice.get("delta") or {}
@@ -123,6 +124,7 @@ def stream_chat(
         usage = event.get("usage")
         if usage:
             tokens = usage.get("completion_tokens", tokens)
+            prompt_tokens = usage.get("prompt_tokens", prompt_tokens)
         timings = event.get("timings") or timings
     end = clock()
     return Timed(
@@ -132,6 +134,7 @@ def stream_chat(
         total_s=end - start,
         completion_tokens=tokens,
         timings=timings,
+        prompt_tokens=prompt_tokens,
     )
 
 

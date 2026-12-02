@@ -14,10 +14,11 @@ def test_help_lists_commands():
         assert cmd in result.output
 
 
-def test_planned_commands_exit_nonzero():
-    result = runner.invoke(cli.app, ["bench"])
-    assert result.exit_code == 1
-    assert "stage 6" in result.output
+def test_bench_lists_its_commands():
+    result = runner.invoke(cli.app, ["bench", "--help"])
+    assert result.exit_code == 0
+    for cmd in ("run", "prompts", "quality"):
+        assert cmd in result.output
 
 
 def test_audit_fertility_json(monkeypatch, char_tokenizer, fixtures_dir):
