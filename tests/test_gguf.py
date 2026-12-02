@@ -145,6 +145,21 @@ def test_assert_same_pretokenizer_rejects_a_changed_pretokenizer(tiny_base_json)
         assert_same_pretokenizer(tiny_base_json, ext)
 
 
+def test_assert_same_pretokenizer_accepts_the_unextended_base(tiny_base_json):
+    # Exporting the base model itself: Qwen3 lists <|endoftext|> only in added_tokens, not in
+    # model.vocab, which the extension check (built for extended tokenizers) would refuse.
+    import copy
+
+    base = copy.deepcopy(tiny_base_json)
+    n = len(base["model"]["vocab"])
+    base["added_tokens"] = [{"id": n, "content": "<|endoftext|>", "special": True}]
+    assert_same_pretokenizer(base, copy.deepcopy(base))
+    ext = copy.deepcopy(base)
+    ext["model"]["merges"].append(ext["model"]["merges"][0])  # not a real extension
+    with pytest.raises(ValueError, match="changed more than its vocabulary"):
+        assert_same_pretokenizer(base, ext)
+
+
 # commands ----------------------------------------------------------------------------------------
 
 

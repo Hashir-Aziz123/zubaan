@@ -1,0 +1,19 @@
+# Stage 6: the stock Qwen3-1.7B as Q4_K_M, quantized exactly as the Stage 4 model was (Urdu imatrix
+# from the same calibration text), so the 4-bit comparison does not favor either model. Qwen's
+# official GGUF repo has only Q8_0. The weights come from the Hugging Face cache:
+#   uv run zubaan export gguf --config configs/export-base-qwen3-1.7b.yaml \
+#       --model-dir <HF cache>/models--Qwen--Qwen3-1.7B/snapshots/<revision>
+
+export:
+  model_dir: outputs/base-hf/Qwen3-1.7B
+  base_model: Qwen/Qwen3-1.7B
+  output_dir: outputs/base-gguf/quantized
+  name: Qwen3-1.7B-urdu-imatrix
+  llama_cpp_dir: tools/llama.cpp-b12477
+  quants: [Q4_K_M]
+  calibration: data/urdu/urdu_train.txt
+  calibration_chars: 200000
+  imatrix_chunks: 40
+  parity_urdu: data/flores_urd.txt
+  parity_english: data/flores_eng.txt
+  max_model_len: 4096

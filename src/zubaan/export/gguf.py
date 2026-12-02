@@ -160,8 +160,11 @@ def plan_pretokenizer(
 def assert_same_pretokenizer(base: dict, extended: dict) -> None:
     """Raise unless the extension changed nothing but ``model.vocab`` and ``model.merges``.
 
-    Mapping the extended fingerprint to the base pre-tokenizer type is valid only then.
+    Mapping the extended fingerprint to the base pre-tokenizer type is valid only then. A
+    tokenizer identical to the base (exporting the base model itself) passes.
     """
+    if base == extended:
+        return
     try:
         assert_only_model_changed(base, extended)
     except AssertionError as e:
