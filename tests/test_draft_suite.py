@@ -8,7 +8,14 @@ import pytest
 from pydantic import ValidationError
 
 from zubaan.config import DraftSuiteConfig, load_config
-from zubaan.draft.suite import drift, paired_speedup, run_suite, setup_config, suite_markdown
+from zubaan.draft.suite import (
+    drift,
+    loop_split,
+    paired_speedup,
+    run_suite,
+    setup_config,
+    suite_markdown,
+)
 
 
 def rec(pid, lang, words, seconds, text=None):
@@ -32,6 +39,22 @@ def test_paired_speedup_worked_example():
     assert sp["ci_low"] == pytest.approx(4 / 3) and sp["ci_high"] == pytest.approx(2.0)
     with pytest.raises(ValueError, match="no prompts in common for eng"):
         paired_speedup(base, fast, "eng")
+
+
+def test_loop_split_separates_looping_baseline_replies():
+    loop = " ".join(["a b c d e f g h"] * 3)
+    base = [
+        rec("a", "urd", 10, 2.0),
+        {**rec("b", "urd", 20, 4.0), "finish_reason": "length"},
+        rec("c", "urd", 24, 4.0, text=loop),
+    ]
+    fast = [rec("a", "urd", 10, 1.0), rec("b", "urd", 20, 2.0), rec("c", "urd", 24, 1.0)]
+    split = loop_split(base, fast, "urd", n_boot=200)
+    assert split["no_loop"]["n"] == 1 and split["no_loop"]["speedup"] == pytest.approx(2.0)
+    # 44 words in 8 s (5.5 words/s) against 44 in 3 s
+    assert split["loop_or_limit"]["n"] == 2
+    assert split["loop_or_limit"]["speedup"] == pytest.approx((44 / 3) / 5.5)
+    assert loop_split(base, fast, "eng") == {"no_loop": None, "loop_or_limit": None}
 
 
 def test_drift_and_determinism():

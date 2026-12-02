@@ -93,6 +93,28 @@ def paired_speedup(
     return {"n": k, "speedup": point, "ci_low": lo, "ci_high": hi}
 
 
+def loop_split(base: Sequence[dict], setup: Sequence[dict], lang: str, n_boot: int = 2000) -> dict:
+    """``paired_speedup`` separately on prompts whose baseline reply loops or hits the token limit
+    and on the others. A loop is ``tune.filters.has_loop`` (an 8-word run repeated more than twice).
+
+    Loops are easy to draft, so a speedup carried only by them would not hold on ordinary replies.
+    A part with no prompts in that language is None.
+    """
+    from zubaan.tune.filters import has_loop
+
+    looped = {
+        r["prompt_id"] for r in base if r.get("finish_reason") == "length" or has_loop(r["text"])
+    }
+    out: dict = {}
+    for part, keep in (("no_loop", False), ("loop_or_limit", True)):
+        b = [r for r in base if (r["prompt_id"] in looped) is keep]
+        try:
+            out[part] = paired_speedup(b, setup, lang, n_boot)
+        except ValueError:
+            out[part] = None
+    return out
+
+
 def drift(first: dict, repeat: dict) -> dict:
     """Words per second of the repeated first setup divided by the first run's, per language,
     and whether the two runs wrote the same replies (greedy decoding should be deterministic)."""
