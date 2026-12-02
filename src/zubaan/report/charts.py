@@ -276,3 +276,37 @@ def adaptation_quality_chart(variants: dict, order: list[str], path: Path) -> Pa
     _style(ax)
     ax.set_title("Bits per character before and after stage 3 training", loc="left", fontsize=11)
     return _save(fig, path)
+
+
+def drafting_speed_chart(rows: list[dict], order: list[str], names: dict, path: Path) -> Path:
+    """Words per second per setup (groups), Urdu and English bars, every bar labeled.
+
+    Words per second, not tokens per second, so setups with different tokenizers compare.
+    """
+    plt = _plt()
+    wps = {(r["setup"], r["lang"]): r["words_per_second"] for r in rows}
+    setups = [s for s in order if (s, "urd") in wps and (s, "eng") in wps]
+    if not setups:
+        raise ValueError("no setup has both Urdu and English words per second")
+    fig, ax = plt.subplots(figsize=(7.5, 0.62 * len(setups) + 1.6))
+    height, y, top = 0.3, 0.0, max(wps.values())
+    ticks = []
+    for s in setups:
+        for i, (lang, label, color) in enumerate(
+            (("urd", "Urdu", TARGET_COLOR), ("eng", "English", REFERENCE_COLOR))
+        ):
+            v = wps[(s, lang)]
+            ax.barh(y - i * height, v, height=height - 0.04, color=color,
+                    label=label if s == setups[0] else None)  # fmt: skip
+            ax.text(v + top * 0.01, y - i * height, f"{v:.2f}", va="center", fontsize=8,
+                    color=TEXT_SECONDARY)  # fmt: skip
+        ticks.append(y - height / 2)
+        y -= 2 * height + 0.25
+    ax.set_yticks(ticks, [names.get(s, s) for s in setups])
+    ax.set_xlabel("Words per second (higher is faster)")
+    ax.set_xlim(0, top * 1.12)
+    ax.set_ylim(y + 0.25, height)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=2, frameon=False)
+    _style(ax)
+    ax.set_title("Generation speed on a laptop CPU, by setup", loc="left", fontsize=11)
+    return _save(fig, path)

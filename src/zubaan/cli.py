@@ -350,11 +350,23 @@ def report_extend(
     tuned_ollama: Annotated[
         Path, typer.Option(help="Stage 4: local Ollama chat check of the chat model")
     ] = Path("reports/ollama_check_chat.json"),
+    draft_evaluate: Annotated[Path, typer.Option(help="Stage 5: output of draft evaluate")] = Path(
+        "reports/draft_evaluate.json"
+    ),
+    draft_suite: Annotated[
+        Path, typer.Option(help="Stage 5: suite_summary.json of draft suite (laptop)")
+    ] = Path("reports/draft_suite/suite_summary.json"),
+    draft_vllm: Annotated[
+        Path, typer.Option(help="Stage 5: vllm_summary.json of notebook 22")
+    ] = Path("reports/draft_vllm/vllm_summary.json"),
+    draft_q4: Annotated[
+        Path, typer.Option(help="Stage 5: suite_summary.json of the Q4_K_M diagnostic suite")
+    ] = Path("reports/draft_suite_q4diag/suite_summary.json"),
     out: Annotated[Path, typer.Option(help="Report directory")] = Path(
         "docs/reports/tokenizer-extension"
     ),
 ) -> None:
-    """Write the tokenizer extension report: cost, quality, GGUF parity, stage 3 and 4 results.
+    """Write the tokenizer extension report: cost, quality, GGUF parity, stages 3 to 5.
 
     Optional inputs that do not exist are left out with a note.
     """
@@ -373,6 +385,10 @@ def report_extend(
         (tuned_check, "stage 4 quantization part"),
         (tuned_chat_q4, "stage 4 Q4_K_M chat part"),
         (tuned_ollama, "stage 4 Ollama part"),
+        (draft_evaluate, "stage 5 section"),
+        (draft_suite, "stage 5 section"),
+        (draft_vllm, "stage 5 vLLM part"),
+        (draft_q4, "stage 5 Q4_K_M diagnostic"),
     ]:
         if not f.exists():
             console.print(f"[yellow]{f} not found; the {what} is left out.[/]")
@@ -383,6 +399,10 @@ def report_extend(
             tune_paths={
                 "checks": tune_checks, "quality": tune_quality, "export": tuned_export,
                 "export_check": tuned_check, "q4": tuned_chat_q4, "ollama": tuned_ollama,
+            },
+            draft_paths={
+                "evaluate": draft_evaluate, "suite": draft_suite, "vllm": draft_vllm,
+                "q4": draft_q4,
             },
         )  # fmt: skip
     except ValueError as e:

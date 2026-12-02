@@ -174,13 +174,15 @@ def build_extension_markdown(
     adapted_vllm: dict | None = None,
     adapted_ollama: dict | None = None,
     tune: dict | None = None,
+    draft: dict | None = None,
 ) -> str:
     """The full report as Markdown. Chart images are referenced by relative file name.
 
     ``adapt`` (the ``zubaan adapt eval`` results) adds the stage 3 section; the other
     ``adapted_*`` results add its serving part. ``tune`` adds the stage 4 section: a dict with
     ``checks`` and ``quality`` (notebook 15) and optionally ``export``, ``export_check``, ``q4``
-    (notebook 16) and ``ollama`` (the local check).
+    (notebook 16) and ``ollama`` (the local check). ``draft`` adds the stage 5 section: the
+    result of ``report.drafting.load_draft_results``.
     """
     from zubaan.report.adaptation import adaptation_section, adaptation_summary
 
@@ -232,6 +234,17 @@ def build_extension_markdown(
             "\n- Stage 4 is one short chat fine-tune on teacher-written data that is about two "
             "thirds\n  clean in Urdu; its replies were judged by Claude, not a native speaker, "
             "and its\n  chat numbers are behavior counts on 60 prompts, not a benchmark."
+        )
+    draft_text = ""
+    if draft:
+        from zubaan.report.drafting import drafting_section, drafting_summary
+
+        summary.append(drafting_summary(draft["evaluate"]))
+        draft_text = drafting_section(draft)
+        first_limit += (
+            "\n- Stage 5's speeds are one laptop CPU and one power-capped T4, 58 prompts with "
+            "greedy\n  decoding and short replies (at most 256 tokens); other hardware, "
+            "batching or sampling\n  can change which drafter wins."
         )
     return f"""# Extending {quality["model"]} with Urdu tokens
 
@@ -287,7 +300,7 @@ questions each, scored by answer log-probability divided by answer length in cha
 {_init_section(variants)}
 
 {_init_verdict(variants)}
-{export_text}{adapt_text}{tune_text}
+{export_text}{adapt_text}{tune_text}{draft_text}
 ## Limitations
 
 {first_limit}
@@ -312,6 +325,8 @@ uv run zubaan extend quality --config configs/extend-qwen3.yaml
 uv run zubaan report extend
 # stage 3 (GPU, notebooks 07 to 10): adapt prepare, run, merge, eval; export all and check
 # stage 4 (notebooks 12 to 16): tune check, tune filter (laptop), tune run, tune merge, export all
+# stage 5 (notebooks 17 to 22): draft build, adapt (drafter), draft replies, draft distill,
+#   draft merge, audit acceptance; draft suite and draft evaluate on the laptop
 ```
 """
 
@@ -372,6 +387,7 @@ def build_extension_report(
     adapted_vllm_path: Path | None = None,
     adapted_ollama_path: Path | None = None,
     tune_paths: dict[str, Path] | None = None,
+    draft_paths: dict[str, Path] | None = None,
 ) -> Path:
     """Write ``index.md`` and its charts into ``out_dir``. Missing optional files are skipped."""
     from zubaan.report import charts
@@ -390,7 +406,23 @@ def build_extension_report(
         checks, tq = load_json(tune_paths.get("checks")), load_json(tune_paths.get("quality"))
         if checks and tq:
             check_tune_results(checks, tq)
+    draft = None
+    if draft_paths:
+        from zubaan.report.drafting import NAMES, check_draft_results, load_draft_results
+
+        draft = load_draft_results(
+            draft_paths["evaluate"],
+            draft_paths["suite"],
+            draft_paths.get("vllm"),
+            draft_paths.get("q4"),
+        )
+        if draft:
+            check_draft_results(draft["evaluate"], draft["suite"])
     out_dir.mkdir(parents=True, exist_ok=True)
+    if draft:
+        charts.drafting_speed_chart(
+            draft["suite"]["rows"], draft["suite"]["setups"], NAMES, out_dir / "drafting_speed.png"
+        )
     charts.extension_cost_chart(sweep["rows"], out_dir / "extension_cost.png")
     charts.extension_quality_chart(quality["variants"], out_dir / "extension_quality.png")
     if adapt:
@@ -411,6 +443,7 @@ def build_extension_report(
         load_json(adapted_vllm_path),
         load_json(adapted_ollama_path),
         {k: load_json(v) for k, v in (tune_paths or {}).items()},
+        draft,
     )
     path = out_dir / "index.md"
     with path.open("w", encoding="utf-8", newline="\n") as f:
