@@ -1117,3 +1117,19 @@ Chunk 8 (serving commands, usage doc, report) is next.
 - **Not done, by the rules:** nothing was pushed to the Hugging Face Hub. Publishing the distilled drafter (folder and GGUFs) is the author's call.
 - **Stage 5 GPU time:** about 11.5 Kaggle hours against the 10 to 12 planned (ceiling 15).
 - **Stage 5 is closed.** Success checks: vocabulary, distillation and real speedup pass; lossless fails as defined, for a cause found and documented (kernel batch variance in both runtimes); the Urdu gap is reported (0.413 to 1.297 on the laptop).
+
+## Stage 6: plan and chunks 1 to 3, the benchmark code (2026-12-02)
+
+The author approved the Stage 6 chunk list in conversation and asked for chunks 1 to 4 and the chunk 5 notebook in one go. The design is in `docs/stage6-plan.md`; the main choices and their reasons:
+
+- **Laptop first; vLLM optional.** llama-server on the laptop CPU carries the speed claims, as in Stage 5. Notebook 23 measures vLLM with 1, 4 and 16 requests in flight; the T4's power cap means its numbers come with the GPU clock, and the two models are compared under the same conditions.
+- **Setups: stock against Stage 4 at the same quantization, each alone and with n-gram.** n-gram needs no second model, so the stock model gets it too, and "Stage 4 against stock" compares the best CPU setup of each. The distilled drafter is left out (1.02x on this CPU in Stage 5).
+- **A stock Q4_K_M, made here.** Qwen publishes only Q8_0 for Qwen3-1.7B. The stock model is quantized from the Hugging Face weights with the same Urdu imatrix settings as the Stage 4 model (`configs/export-base-qwen3-1.7b.yaml`), so neither model's calibration favors it. Its tokenizer parity check passed like the others.
+  - **Fix found on the way:** the export's tokenizer check assumed an extended tokenizer (added tokens moved into the vocabulary) and refused the unextended base. A tokenizer identical to the base now passes (`export/gguf.py`, with a test).
+- **Three workloads,** thinking off, one request at a time:
+  - `chat_greedy`: the Stage 5 setting (58 prompts, 256 tokens), so the two stages can be checked against each other.
+  - `chat_sampled`: 30 of them with Qwen3's non-thinking sampling and a fixed seed per request, 512 tokens.
+  - `summarize`: 20 Belebele passages in Urdu and the same 20 in English (matched by source link; Belebele's rows are not in the same order across languages, which the first build caught). Each item asks for a two-to-three-sentence summary; the Urdu instruction was written by Claude. Same content in both languages, so time to first token shows the tokenizer's cost on the prompt. Prompts average 108 Urdu and 82 English words.
+- **Metrics** (`bench/runner.py`): words per second with the prefill included, decode words per second, time to first token, reading speed (prompt words / TTFT), prompt tokens per word from the server's usage counts, and paired-bootstrap comparisons against the same model without a drafter and against the stock model (`references`), for words per second and for TTFT. Concurrency gives throughput = all reply words / wall seconds.
+- **Quality next to speed from saved results** (`bench/quality_table.py`): bits per character and Belebele of the float models, and the quantization cost of the GGUFs. A quantized file's bits per character is estimated as bpc_float + ln(PPL_q / PPL_f16) x tokens per character / ln 2 and labelled as an estimate.
+- **Code:** `zubaan bench run | prompts | quality`, `configs/bench-laptop.yaml`, notebook 23 (`notebooks/make_23_notebook.py`, pinned to `e67cc99`). The draft speed client now also keeps the prompt's token count.
