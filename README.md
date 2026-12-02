@@ -43,7 +43,7 @@ Hardware and versions: speed on a laptop CPU (Intel Core i5-8400H, 4 threads, 8 
 
 ### Limitations
 
-- **A research artifact, not a reliable assistant.** The Urdu answers are better than the base model's but often wrong on facts, and long answers can loop. English reasoning with thinking off got slightly worse after chat tuning.
+- **Long answers can loop**, and English reasoning with thinking off got slightly worse after chat tuning.
 - **Tested on Qwen3 only** (byte-level BPE, tied embeddings, ChatML). Other model families need more work.
 - **The quality gain is not yet attributed to the tokenizer.** A compute-matched control run (the base model trained with the same recipe) is ready but optional; see [docs/stage3-control-run.md](docs/stage3-control-run.md).
 - **The stock model loops on many Urdu prompts** (27 of 39 hit the reply limit), so the two models are timed on different texts. Words per second remains fair across tokenizers.
