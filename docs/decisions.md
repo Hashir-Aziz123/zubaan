@@ -1153,3 +1153,24 @@ The full laptop run (`configs/bench-laptop.yaml`) was stopped by Claude Code's l
   - **n-gram on the stock model:** 1.29x Urdu greedy, 1.34x sampled, 1.17x summarize; English 0.95x, 0.76x and 1.00x. Identical replies to no drafter: 36/39 and 18/19 greedy chat.
   - **Caveat on the chat ratios:** the stock model hits the reply limit on 27 of 39 greedy Urdu chat prompts (Stage 4: 6), mostly by looping, so stock and Stage 4 are timed on different texts. Words per second is fair across tokenizers, but a loop is not a useful reply; the summarization set (stock hit the limit on 11 of 20 Urdu, Stage 4 on 0) has the same issue. The English chat ratios above 1 come from different replies too; on summarization, where the prompts dominate, English is 1.01x.
 - **Quality table** (`zubaan bench quality`, `reports/bench/quality.md`): Urdu bits per character 2.339 stock, 1.718 Stage 3, 1.735 Stage 4 float, 1.744 Stage 4 Q4_K_M (estimated). Missing: the quantization cost of the stock GGUFs; its `zubaan export check` was also stopped by the memory guard.
+
+## Stage 6: chunk 4 results, the laptop benchmark (2026-12-02)
+
+All 7 setups and the drift repeat finished (`reports/bench/bench_summary.md`, gitignored). Supersedes the interim entry above, whose numbers it keeps. Claude Code's memory guard stopped the run twice; it was resumed each time and kept every finished setup. llama-server b12477, laptop CPU (i5-8400H, 4 threads), `--cache-ram 0`, thinking off, one request at a time.
+
+- **Stage 4 against stock, same quantization, Urdu words per second with prefill included [95% CI]:**
+
+  | Workload | Q8_0 | Q4_K_M | Q8_0 with n-gram on both |
+  | --- | --- | --- | --- |
+  | chat_greedy | 2.92 [2.65, 3.24] | 2.84 [2.58, 3.18] | 2.52 [2.22, 2.88] |
+  | chat_sampled | 2.92 [2.68, 3.15] | 2.76 [2.30, 3.20] | 2.13 [1.98, 2.29] |
+  | summarize | 2.45 [2.36, 2.54] | 2.61 [2.47, 2.74] | 2.31 [2.13, 2.49] |
+
+  English: 1.01 to 1.15 without n-gram and 0.99 to 1.42 with it, all on different reply texts; on summarization, where the prompt dominates and the replies matter least, 0.99 to 1.03.
+- **Fastest setups, Urdu chat_greedy words per second:** stage4_q4_ngram 12.77, stage4_q4 9.21, stage4_q8_ngram 7.35, stock_q4 3.24, stock_q8 2.25. Stage 4 Q4_K_M answers Urdu as fast as the stock model answers English (8.89 against 8.24 words per second at Q4_K_M).
+- **Prompts:** Stage 4 halves Urdu prompt tokens per word on the summarization set (3.25 to 1.41; English 1.46 for both) and reads Urdu prompts as fast as English (53 against 52 words per second at Q4_K_M; stock 23 against 52). Urdu time to first token: 4.32 s to 1.85 s at Q4_K_M, 7.23 s to 3.02 s at Q8_0.
+- **n-gram against the same model without it, Urdu:** stock Q8_0 1.17x to 1.34x; Stage 4 Q8_0 1.10x to 1.12x greedy, 0.98x sampled; Stage 4 Q4_K_M 1.39x greedy chat and 1.49x summarize, 0.92x sampled. English 0.76x to 1.17x. Sampling erases the n-gram gain everywhere except the stock Q8_0, whose sampled Urdu replies still loop (12 of 15 hit the limit). Recommended n-gram for greedy and low-temperature serving only.
+- **Identical replies:** at Q8_0, n-gram replies match the no-drafter replies in 36/39 to 39/39 prompts; at Q4_K_M only 13/39 Urdu and 12/19 English, the repacked Q4_K kernel batch variance found in Stage 5.
+- **Drift:** stock_q8 chat_greedy run again at the end (7 hours later) gave 0.90 (Urdu) and 0.88 (English) times its first words per second, 58 of 58 replies identical. The Stage 4 against stock ratios (2.1 to 2.9) are far larger. Pairs run close together: stock_q4, stage4_q4 and stage4_q4_ngram within 50 minutes; stock_q8 and stage4_q8 within 1.5 hours. **Not close together:** stage4_q8_ngram ran 3.5 hours after stage4_q8 (the first memory stop fell between them), so its 1.10x to 1.12x against stage4_q8 is about the size of the drift and is not claimed. Rerunning those two back to back takes about 40 minutes if the number is needed.
+- **Loops:** the stock model hits the reply limit on 27 of 39 greedy Urdu chat prompts at Q8_0 and 30 of 39 at Q4_K_M (Stage 4: 6 and 7), mostly by repeating itself, so stock and Stage 4 are timed on different texts. Words per second stays fair across tokenizers; the report must say the stock model's Urdu words are often a loop.
+- **Quality next to speed** (`reports/bench/quality.md`): the stock Q4_K_M costs an estimated 0.037 Urdu bits per character over its float model (2.339 to 2.376; mean KLD 0.0718, same top token 87.5%), the Stage 4 Q4_K_M 0.009 (1.735 to 1.744; KLD 0.0288, 87.3%). Mean KLD is per token and the two tokenizers cut Urdu differently, so the bits per character estimate is the fair comparison. With the same Urdu imatrix, Stage 4 loses less to quantization.
