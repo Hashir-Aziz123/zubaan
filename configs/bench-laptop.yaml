@@ -16,6 +16,9 @@
 #                (0.7 / 0.8 / top-k 20), a fixed seed per request, 512 tokens: longer replies
 #   summarize    20 Belebele passages in Urdu and the same 20 in English, each to be summarized,
 #                greedy, 192 tokens: longer prompts, so time to first token shows the tokenizer
+#
+# llama-server runs with --cache-ram 0 (server_args, the default): b12477 keeps earlier prompts in
+# an 8 GB RAM cache, so a prompt sent again in a later workload would skip its prefill.
 
 bench:
   output_dir: reports/bench

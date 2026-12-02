@@ -288,7 +288,7 @@ def bench_key(cfg, setup, w) -> dict:
     s = setup.model_dump(mode="json")
     s.pop("label")
     s.pop("baseline")
-    shared = {k: getattr(cfg, k) for k in ("threads", "ctx_size", "warmup")}
+    shared = {k: getattr(cfg, k) for k in ("threads", "ctx_size", "warmup", "server_args")}
     return {"setup": s, "workload": w.model_dump(mode="json"), **shared,
             "llama_cpp_dir": str(cfg.llama_cpp_dir)}  # fmt: skip
 
@@ -318,7 +318,7 @@ def llama_server(cfg, setup, label: str, log: Callable[[str], None]) -> Iterator
         str(tools.tool("llama-server")), str(setup.gguf), label, port, cfg.ctx_size,
         cfg.threads, setup.spec_type,
         None if setup.draft_gguf is None else str(setup.draft_gguf), setup.draft_max,
-        setup.extra_args,
+        [*setup.extra_args, *cfg.server_args],
     )  # fmt: skip
     log_path = cfg.output_dir / f"{label}.server.log"
     log(f"starting: {' '.join(cmd[1:])}")

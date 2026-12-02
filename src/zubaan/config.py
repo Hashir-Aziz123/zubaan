@@ -666,6 +666,12 @@ class BenchConfig(BaseModel):
     threads: int | None = None
     ctx_size: int = 4096
     warmup: int = Field(default=2, ge=0)
+    server_args: list[str] = Field(
+        default_factory=lambda: ["--cache-ram", "0"],
+        description="Extra llama-server arguments for every setup. The default turns off the "
+        "RAM cache of earlier prompts (8 GB by default in b12477), so a prompt sent again in a "
+        "later workload pays for its own prefill",
+    )
     references: dict[str, str] = Field(
         default_factory=dict,
         description="Setup -> another setup to compare it with (for example the Stage 4 model "

@@ -159,7 +159,7 @@ def test_config_checks():
         "setups": [{"label": "a", "gguf": "a.gguf"}],
         "workloads": [{"name": "w", "kind": "chat"}],
     }
-    BenchConfig(**base)
+    assert BenchConfig(**base).server_args == ["--cache-ram", "0"]  # no prompt cache
     for bad, msg in (
         ({"workloads": [{"name": "w", "kind": "items"}]}, "needs an items file"),
         ({"workloads": [{"name": "w", "kind": "x"}]}, "chat or items"),
