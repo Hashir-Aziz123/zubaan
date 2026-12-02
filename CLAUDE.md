@@ -24,7 +24,7 @@ The pipeline, one CLI command per stage:
 | `zubaan adapt` | Continued pretraining so the model learns new tokens: new rows, then LoRA, English replay (Kaggle) | 3 (done; optional compute-matched control run pending) |
 | `zubaan tune` | Restore chat behavior: chat check, generated conversations with thinking traces from a larger Qwen3, short SFT (Kaggle) | 4 (done; `docs/stage4-usage.md`) |
 | `zubaan draft` | Drafters sharing the extended vocabulary: distilled small model, n-gram; speed suite and success checks | 5 (done; `docs/stage5-usage.md`) |
-| `zubaan bench` | `run` (setups x workloads through llama-server: words/s, TTFT, reading speed, paired comparisons), `prompts` (summarization set), `quality` (quality table from saved results) | 6 (in progress: `docs/stage6-plan.md`) |
+| `zubaan bench` | `run` (setups x workloads through llama-server: words/s, TTFT, reading speed, paired comparisons), `prompts` (summarization set), `quality` (quality table from saved results) | 6 (in progress: laptop runs done, `docs/stage6-plan.md`) |
 
 Goal of the project for its author: a public, credible demonstration of skill in model inference, serving, and local deployment. Correct measurements and honest reporting matter more than impressive numbers.
 
