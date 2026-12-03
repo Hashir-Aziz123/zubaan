@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import make_llama_dir
+from conftest import make_llama_dir, plain
 from typer.testing import CliRunner
 
 from zubaan import cli
@@ -237,4 +237,4 @@ def test_export_needs_an_export_section(tmp_path):
     path = tmp_path / "c.yaml"
     path.write_text("audit:\n  tokenizer: x\n  corpus: y\n", encoding="utf-8")
     result = runner.invoke(cli.app, ["export", "all", "--config", str(path)])
-    assert result.exit_code != 0 and "no 'export' section" in result.output
+    assert result.exit_code != 0 and "no 'export' section" in plain(result.output)

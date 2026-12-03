@@ -166,3 +166,13 @@ def make_llama_dir(tmp_path: Path, source: str = FAKE_SOURCE) -> Path:
     for tool in ("llama-quantize", "llama-imatrix", "llama-tokenize"):
         (root / "bin" / f"{tool}.exe").write_text("", encoding="utf-8")
     return root
+
+
+def plain(text: str) -> str:
+    """CLI output without color codes, box-drawing characters or line wrapping: in CI, rich
+    colors its error box and wraps it at 80 columns, which splits the message being checked."""
+    import re
+
+    text = re.sub(r"\x1b\[[0-9;]*m", "", text)
+    text = re.sub(r"[─-╿]", " ", text)
+    return " ".join(text.split())

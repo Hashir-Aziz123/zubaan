@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from conftest import plain
 from typer.testing import CliRunner
 
 from zubaan import cli
@@ -95,7 +96,7 @@ def test_extend_requires_an_extend_section(tmp_path):
     cfg = tmp_path / "c.yaml"
     cfg.write_text("audit:\n  tokenizer: x\n  corpus: y\n", encoding="utf-8")
     result = runner.invoke(cli.app, ["extend", "learn", "--config", str(cfg)])
-    assert result.exit_code != 0 and "no 'extend' section" in result.output
+    assert result.exit_code != 0 and "no 'extend' section" in plain(result.output)
 
 
 def test_base_model_flag_overrides_the_config(workspace, tmp_path):
