@@ -278,7 +278,13 @@ def adaptation_quality_chart(variants: dict, order: list[str], path: Path) -> Pa
     return _save(fig, path)
 
 
-def drafting_speed_chart(rows: list[dict], order: list[str], names: dict, path: Path) -> Path:
+def drafting_speed_chart(
+    rows: list[dict],
+    order: list[str],
+    names: dict,
+    path: Path,
+    title: str = "Generation speed on a laptop CPU, by setup",
+) -> Path:
     """Words per second per setup (groups), Urdu and English bars, every bar labeled.
 
     Words per second, not tokens per second, so setups with different tokenizers compare.
@@ -308,5 +314,5 @@ def drafting_speed_chart(rows: list[dict], order: list[str], names: dict, path: 
     ax.set_ylim(y + 0.25, height)
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=2, frameon=False)
     _style(ax)
-    ax.set_title("Generation speed on a laptop CPU, by setup", loc="left", fontsize=11)
+    ax.set_title(title, loc="left", fontsize=11)
     return _save(fig, path)

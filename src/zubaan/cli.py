@@ -310,6 +310,38 @@ def report_tax(
     console.print(f"Wrote {path}")
 
 
+@report_app.command("bench")
+def report_bench(
+    bench_dir: Annotated[Path, typer.Option(help="Output folder of bench run (laptop)")] = Path(
+        "reports/bench"
+    ),
+    quality: Annotated[Path, typer.Option(help="quality.json of bench quality")] = Path(
+        "reports/bench/quality.json"
+    ),
+    vllm_dir: Annotated[Path, typer.Option(help="Unzipped output of notebook 23")] = Path(
+        "reports/bench_vllm"
+    ),
+    out: Annotated[Path, typer.Option(help="Report directory")] = Path("docs/reports/benchmark"),
+) -> None:
+    """Write the Stage 6 benchmark report (Markdown plus a PNG chart).
+
+    The quality table and the vLLM section are left out if their files do not exist.
+    """
+    from zubaan.report.benchmark import build_benchmark_report
+
+    for f, what in [
+        (quality, "quality section"),
+        (vllm_dir / "bench_vllm_summary.json", "vLLM section"),
+    ]:
+        if not f.exists():
+            console.print(f"[yellow]{f} not found; the {what} is left out.[/]")
+    try:
+        path = build_benchmark_report(bench_dir, out, quality, vllm_dir)
+    except ValueError as e:
+        raise typer.BadParameter(str(e)) from e
+    console.print(f"Wrote {path}")
+
+
 @report_app.command("extend")
 def report_extend(
     sweep: Annotated[Path, typer.Option(help="Output of extend sweep")] = Path(
