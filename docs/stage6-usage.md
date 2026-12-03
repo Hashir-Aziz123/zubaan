@@ -4,7 +4,7 @@ Stages 2 to 5 each measured their own step. Stage 6 puts the stock Qwen3-1.7B an
 
 **Read this first.** On a laptop CPU the Stage 4 model answers Urdu **2.45x to 2.92x** as fast as the stock model at the same quantization, and English at the same speed. An Urdu passage costs 1.41 prompt tokens per word instead of 3.25, so the first word of a summary comes 2.3x sooner. Quality improves (Urdu bits per character 2.339 to 1.735). The fastest Urdu setup is Stage 4 Q4_K_M with n-gram drafting, 12.8 words per second on greedy chat; the stock model gets 3.2.
 
-Status (2026-12-03): **Stage 6 is done** apart from the PyPI release, which waits for the author. Results and reasons: `docs/decisions.md`; report: `docs/reports/benchmark/`; the whole project in one page: `docs/reports/final-report/`.
+Status (2026-12-03): **Stage 6 is done.** Publishing (PyPI, the two Hugging Face repositories, the docs site, the blog post) is prepared in `release/` and waits for the author. Results and reasons: `docs/decisions.md`; report: `docs/reports/benchmark/`; the whole project in one page: `docs/reports/final-report/`.
 
 ## What is measured
 

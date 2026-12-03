@@ -122,7 +122,7 @@ data/, outputs/, reports/, tools/   local artifacts, gitignored
 - Default tests run offline on CPU in seconds. Use the fake `CharTokenizer` in `tests/conftest.py` or tiny fixtures.
 - Mark tests that download models or data `@pytest.mark.slow`; tests needing CUDA `@pytest.mark.gpu`.
 - Every formula in the code has a test reproducing a worked example from the docs.
-- Run `uv run pytest` and `uv run ruff check .` before declaring any task done.
+- Run `uv run pytest`, `uv run ruff check .` and `uv run ruff format --check .` before declaring any task done (CI runs all three), and `uv run mkdocs build --strict` after docs changes. `ruff format` skips notebooks and Markdown; notebooks are formatted through their generators.
 
 ## Code style
 

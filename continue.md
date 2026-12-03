@@ -1,6 +1,6 @@
 # Where we left off (2026-12-03)
 
-Stages 1 to 6 are done. **Only publishing is left, and each step waits for the author's go-ahead:** PyPI (TestPyPI first), the two Hugging Face model repositories, the docs site on GitHub Pages, and the blog post. Everything needed is in `release/README.md`. The plan is `docs/stage6-plan.md`; every decision and result is in `docs/decisions.md` (the last two entries cover 2026-12-03). Everything is committed and pushed to `main`. To resume, tell Claude: "read continue.md and pick up from there".
+Stages 1 to 6 are done. **Only publishing is left, and each step waits for the author's go-ahead:** PyPI (TestPyPI first), the two Hugging Face model repositories, the docs site on GitHub Pages, and the blog post. Everything needed is in `release/README.md`. The plan is `docs/stage6-plan.md`; every decision and result is in `docs/decisions.md` (the last two entries cover 2026-12-03). Everything is committed and pushed to `main`, and CI (tests on Python 3.10 and 3.12, lint, format) and the Docs workflow pass. To resume, tell Claude: "read continue.md and pick up from there".
 
 ## Next steps (all optional or waiting for the author)
 
@@ -80,14 +80,16 @@ Stages 1 to 6 are done. **Only publishing is left, and each step waits for the a
   - When the author asks for a plan or an explanation, give only that and take no action.
   - Explain in short, plain terms, and say clearly when the author's help is needed.
 - **Long runs:** when Claude Code stops a long resumable run for low memory (`zubaan bench run`, export checks, suites), **restart it right away without asking** and say so in one line. The author asked for this explicitly. Run one heavy job at a time on the 8 GB laptop. Starting Claude Code with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` turns these stops off.
-- **Checks before saying a task is done:** `uv run pytest` (about 830 pass), `uv run ruff check .` and `uv run ruff format --check .` (CI runs all three), and `uv run mkdocs build --strict` after docs changes. Run `ruff format` only on files you changed.
+- **Checks before saying a task is done:** `uv run pytest` (822 pass, 20 deselected), `uv run ruff check .` and `uv run ruff format --check .` (CI runs all three), and `uv run mkdocs build --strict` after docs changes. Run `ruff format` only on files you changed.
 - **Rules:**
   - Never load real models in default tests.
   - Never push to Hugging Face or publish to PyPI without asking.
   - Gitignored: `reports/`, `data/`, `outputs/`, `tools/`. Use `newline="\n"` when writing from Python on Windows. No em dashes.
 - **Notebooks:**
-  - Generators are `notebooks/make_NN_notebook.py`. The author wants new notebooks rather than edits to old ones.
+  - Generators are `notebooks/make_NN_notebook.py`. The author wants new notebooks rather than edits to old ones, unless asked otherwise (notebook 23 was rewritten in place on request, 2026-12-03).
+  - `ruff format` skips notebooks and Markdown (`pyproject.toml`); format the generators instead.
   - Kaggle installs zubaan from a pinned commit, so push first and regenerate after.
+- **CI:** `.github/workflows/ci.yml` (tests, lint, format) and `docs.yml` (strict site build; the Pages deploy runs only when started by hand). Check with `gh run list` after a push. CI was red from at least 2026-12-01 until 2026-12-03 (format check, then two tests that failed only in CI's colored output); both are fixed.
 - **Tools:**
   - Kaggle CLI: `uvx --with six kaggle ...`, after `kaggle auth login`.
   - GitHub pushes sometimes time out; retrying works.
