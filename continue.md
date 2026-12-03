@@ -1,44 +1,37 @@
-# Where we left off (2026-12-02)
+# Where we left off (2026-12-03)
 
-Stages 1 to 5 are done. **Stage 6 (benchmark and release) is in progress:** chunks 0 to 4 are done, and notebook 23 (chunk 5) is written and waiting to run on Kaggle. The plan is in `docs/stage6-plan.md`, and every decision and result is in `docs/decisions.md` (see the last three entries). Everything is committed and pushed to `main`. To resume, tell Claude: "read continue.md and pick up from there".
+Stages 1 to 6 are done. **Only publishing is left, and each step waits for the author's go-ahead:** PyPI (TestPyPI first), the two Hugging Face model repositories, the docs site on GitHub Pages, and the blog post. Everything needed is in `release/README.md`. The plan is `docs/stage6-plan.md`; every decision and result is in `docs/decisions.md` (the last two entries cover 2026-12-03). Everything is committed and pushed to `main`. To resume, tell Claude: "read continue.md and pick up from there".
 
-## Next steps
+## Next steps (all optional or waiting for the author)
 
-1. **Run notebook 23 on Kaggle (the author; optional, about 1 to 1.5 GPU hours).** It serves the stock and Stage 4 models on vLLM and sends the chat and summarization prompts with 1, 4 and 16 requests in flight.
-   - Notebook: `notebooks/23_bench_vllm.ipynb`, pinned to `e67cc99`.
-   - Input (**Add Input > Notebooks**): the output of `14_tune_sft` (`tuned/model/`).
-   - Accelerator **GPU T4 x2**, internet **on**, no secret.
-   - Run it with **Save Version > Save & Run All**, then put `bench_vllm.zip` from the Output tab in `reports/`.
-   - Claude then checks it and records the result. The T4's power cap means the numbers come with the GPU clock and are a comparison of the two models, not a speed claim.
-2. **Optional rerun (laptop, about 40 minutes):** `stage4_q8` and `stage4_q8_ngram` back to back. A memory stop put them 3.5 hours apart, so the 1.1x n-gram gain at Q8_0 is not claimed. Delete the six files `reports/bench/stage4_q8__*.json` and `reports/bench/stage4_q8_ngram__*.json`, then run `uv run zubaan bench run --config configs/bench-laptop.yaml`. Note that the stock Q8_0 to Stage 4 Q8_0 comparison then spans more time.
-3. **Chunk 6, the final report:** the whole story from the Stage 1 audit to the benchmark, with quality next to speed. No compute needed, unless the report should include notebook 23.
-4. **Chunk 7, release:** docs site, README, PyPI (TestPyPI first), Hub decisions, blog post. Nothing public without the author's go-ahead.
+1. **Publish** (author's call, `release/README.md`):
+   - PyPI: `uv build`, then `uv publish` to TestPyPI, try the install, then PyPI. Package 0.1.0 builds and passes `twine check`.
+   - Hugging Face: `hashiraziz21/zubaan-qwen3-1.7b-urdu` (the float Stage 4 model, from notebook 14's output on Kaggle) and `hashiraziz21/zubaan-qwen3-1.7b-urdu-GGUF` (Q8_0, Q4_K_M and the Modelfile, from the laptop). The model cards are in `release/hub/`.
+   - Docs site: Settings > Pages > Source "GitHub Actions", then Actions > Docs > Run workflow.
+   - Blog post: `release/blog-post.md` (a draft).
+2. **Optional: rerun notebook 23** (about 1 GPU hour; second version, pinned to `9c22607`). It serves both models at once on one T4 and runs every workload on both back to back in alternating order, after a heat soak, with prefix caching off. The first run's Urdu result (2.97x on chat at one request in flight, both models at the same token rate) already stands. A rerun would add clean English and concurrency numbers. Put `bench_vllm.zip` into `reports/`, unzip it over `reports/bench_vllm/` (move the old folder away first), and run `uv run zubaan report bench`.
+3. **Optional: rerun `stage4_q8` and `stage4_q8_ngram` back to back on the laptop** (about 40 minutes). A memory stop put them 3.5 hours apart, so the 1.1x n-gram gain at Q8_0 is not claimed. Delete their six result files in `reports/bench/`, run `uv run zubaan bench run --config configs/bench-laptop.yaml`, then `uv run zubaan report bench`.
+4. **Optional: the Stage 3 control run** (about 10 GPU hours, `docs/stage3-control-run.md`). It is the only way to tell whether the quality gain comes from the new tokens or from the extra Urdu training.
 
-## Stage 6 results so far (laptop CPU, i5-8400H, 4 threads, llama-server b12477)
+## Stage 6 results
 
-Stage 4 against the stock Qwen3-1.7B at the same quantization, Urdu words per second with the prompt's prefill included:
-
-| Workload | Q8_0 | Q4_K_M |
-| --- | ---: | ---: |
-| chat_greedy (58 prompts, 256 tokens) | 2.92x | 2.84x |
-| chat_sampled (30 prompts, Qwen3 sampling, 512 tokens) | 2.92x | 2.76x |
-| summarize (20 Belebele passages per language) | 2.45x | 2.61x |
-
-- **English:** about the same speed on both models (1.01x to 1.03x on summarization).
-- **Fastest setup:** Stage 4 Q4_K_M with n-gram drafting, 12.8 Urdu words per second on chat. The stock model gets 2.25 at Q8_0 and 3.24 at Q4_K_M.
-- **Prompts:** Urdu prompt tokens per word fall from 3.25 to 1.41, so the first word comes 2.3x sooner. Stage 4 reads Urdu prompts as fast as English ones.
-- **n-gram drafting:** it only pays with greedy decoding. With sampling it gives 0.92x to 0.98x on Stage 4. At Q4_K_M the replies differ from the no-drafter ones (13/39 identical), from the kernel batch variance found in Stage 5.
-- **Quality:** quantizing to Q4_K_M costs the stock model an estimated 0.037 Urdu bits per character and Stage 4 0.009, with the same Urdu imatrix. The table is in `reports/bench/quality.md`.
-- **Caveats:**
-  - The stock model loops on 27 of 39 Urdu chat prompts, so the two models are timed on different texts.
-  - The laptop drifted about 10% slower over the 7-hour run (measured by the repeat run).
-- **Setup facts:**
-  - llama-server needs `--cache-ram 0` (the default in `BenchConfig.server_args`). Otherwise a repeated prompt skips its prefill.
-  - The stock Q4_K_M made here has an untied `output.weight`. The compute is the same, and the file is about 160 MB larger.
+- **Laptop CPU** (i5-8400H, 4 threads, llama-server b12477). Stage 4 against stock at the same quantization, Urdu words per second with the prompt included:
+  - Q8_0: 2.92x greedy chat, 2.92x sampled chat, 2.45x summarization.
+  - Q4_K_M: 2.84x, 2.76x and 2.60x.
+  - English: 1.01x to 1.03x on summarization.
+- **Prompts:** Urdu prompt tokens per word fall from 3.25 to 1.41, and time to first token from 4.32 s to 1.85 s at Q4_K_M.
+- **Fastest setup:** Stage 4 Q4_K_M with n-gram, 12.8 Urdu words per second on greedy chat (stock Q4_K_M 3.2). n-gram drafting only helps with greedy decoding.
+- **Quality:** Urdu bits per character 2.339 (stock) and 1.735 (Stage 4). Q4_K_M costs the stock model an estimated 0.037 and Stage 4 0.009.
+- **vLLM on one T4:** Urdu chat 2.97x at one request in flight, with both models at the same token rate. The English ratios (1.1x to 1.3x) were GPU drift: the stock model's longer run heated the T4. The report's drift check uses the English decode rates, which must match because both models share the English tokenizer.
+- **Reports:**
+  - `docs/reports/benchmark/` (`uv run zubaan report bench`);
+  - `docs/reports/final-report/` (the whole project in one page);
+  - `docs/stage6-usage.md`.
 
 ## Files you have locally (gitignored)
 
 - **`reports/bench/`:** one JSON file per setup and workload, `bench_summary.md` and `.json`, `quality.md` and `.json`, and the server logs. The run log is `reports/bench_run.log`.
+- **`reports/bench_vllm/`:** notebook 23's first run (unzipped `bench_vllm.zip`).
 - **`data/bench/summarize_v1.jsonl`:** the summarization set (sha256 `e2c1df92...`). Rebuild it with `uv run zubaan bench prompts --n 20`.
 - **`outputs/base-gguf/`:**
   - Qwen's official `Qwen3-1.7B-Q8_0.gguf`.
@@ -68,7 +61,7 @@ Stage 4 against the stock Qwen3-1.7B at the same quantization, Urdu words per se
   - `hashiraziz21/zubaan-qwen3-tune-ckpt` (Stage 4) and its `-smoke` twin.
   - `hashiraziz21/zubaan-drafter-ckpt` (Stage 5).
   - The token is only ever a Kaggle secret.
-- **Notebook pins:** 23 `e67cc99`, 22 and 21 as recorded in `docs/decisions.md`, 14 `c5c1309`, 16 `aebd864`.
+- **Notebook pins:** 23 `9c22607` (second version; the first run used `e67cc99`), 22 and 21 as recorded in `docs/decisions.md`, 14 `c5c1309`, 16 `aebd864`.
 - **Notebook outputs that must stay saved, because later notebooks take them as inputs:**
   - notebook 07's output (`adapted/model/`);
   - notebook 14's output (`tuned/model/`, the Stage 4 model);
@@ -87,7 +80,7 @@ Stage 4 against the stock Qwen3-1.7B at the same quantization, Urdu words per se
   - When the author asks for a plan or an explanation, give only that and take no action.
   - Explain in short, plain terms, and say clearly when the author's help is needed.
 - **Long runs:** when Claude Code stops a long resumable run for low memory (`zubaan bench run`, export checks, suites), **restart it right away without asking** and say so in one line. The author asked for this explicitly. Run one heavy job at a time on the 8 GB laptop. Starting Claude Code with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` turns these stops off.
-- **Checks before saying a task is done:** `uv run pytest` (810 pass) and `uv run ruff check .`. Run `ruff format` only on files you changed.
+- **Checks before saying a task is done:** `uv run pytest` (about 830 pass), `uv run ruff check .` and `uv run ruff format --check .` (CI runs all three), and `uv run mkdocs build --strict` after docs changes. Run `ruff format` only on files you changed.
 - **Rules:**
   - Never load real models in default tests.
   - Never push to Hugging Face or publish to PyPI without asking.

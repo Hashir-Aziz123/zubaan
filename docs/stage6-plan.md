@@ -53,6 +53,6 @@ No training and no new model.
 - [x] Chunk 2: prompt sets (2026-12-02)
 - [x] Chunk 3: quality table (2026-12-02)
 - [x] Chunk 4: laptop runs (2026-12-02; results in `docs/decisions.md`)
-- [ ] Chunk 5: notebook 23 (written and pinned; to be run on Kaggle by the author)
-- [ ] Chunk 6: final report
-- [ ] Chunk 7: release
+- [x] Chunk 5: notebook 23 run on Kaggle (2026-12-02); reviewed, and a second version written (2026-12-03, `docs/decisions.md`): its rerun is optional
+- [x] Chunk 6: final report (`docs/reports/final-report/`) and benchmark report (`zubaan report bench`, 2026-12-03)
+- [x] Chunk 7: release prepared (2026-12-03): docs site builds, package 0.1.0 builds and passes `twine check`, Hub decision and model cards, blog post draft (`release/`). Publishing (PyPI, Hub, Pages) waits for the author

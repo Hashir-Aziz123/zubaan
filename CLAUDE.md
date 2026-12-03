@@ -18,13 +18,13 @@ The pipeline, one CLI command per stage:
 | `zubaan audit fertility` | Tokens per word, chars per token, cost vs a parallel reference corpus | 1 (done) |
 | `zubaan audit compare` | Fertility for several tokenizers on the same data, CSV and JSON table | 1 |
 | `zubaan audit acceptance` | Draft/target acceptance rate on a corpus | 1 |
-| `zubaan report tax` / `report extend` | "The Urdu language tax" and "Tokenizer extension" reports: Markdown plus charts in `docs/reports/` | 1 to 4 |
+| `zubaan report tax` / `extend` / `bench` | "The Urdu language tax", "Tokenizer extension" and "Benchmark" reports: Markdown plus charts in `docs/reports/` | 1 to 6 |
 | `zubaan extend` | `learn`, `sweep`, `quality`, `run`: add target-language merges, resize and initialize embeddings, save and verify the model | 2 (done; rows untrained) |
 | `zubaan export` | `gguf` (with tokenizer parity check), `ollama`, `vllm`, `all` | 2 (done; 1.7B parity passed) |
 | `zubaan adapt` | Continued pretraining so the model learns new tokens: new rows, then LoRA, English replay (Kaggle) | 3 (done; optional compute-matched control run pending) |
 | `zubaan tune` | Restore chat behavior: chat check, generated conversations with thinking traces from a larger Qwen3, short SFT (Kaggle) | 4 (done; `docs/stage4-usage.md`) |
 | `zubaan draft` | Drafters sharing the extended vocabulary: distilled small model, n-gram; speed suite and success checks | 5 (done; `docs/stage5-usage.md`) |
-| `zubaan bench` | `run` (setups x workloads through llama-server: words/s, TTFT, reading speed, paired comparisons), `prompts` (summarization set), `quality` (quality table from saved results) | 6 (in progress: laptop runs done, `docs/stage6-plan.md`) |
+| `zubaan bench` | `run` (setups x workloads through llama-server: words/s, TTFT, reading speed, paired comparisons), `prompts` (summarization set), `quality` (quality table from saved results) | 6 (done; `docs/stage6-usage.md`; publishing waits for the author, `release/`) |
 
 Goal of the project for its author: a public, credible demonstration of skill in model inference, serving, and local deployment. Correct measurements and honest reporting matter more than impressive numbers.
 
@@ -72,15 +72,17 @@ src/zubaan/
                 into the drafter: loss, two-GPU loop, merge), suite.py (several llama-server
                 setups in turn, paired speedups, drift), evaluate.py (the five success checks)
   bench/        quality.py (bits per character, Belebele), runner.py (stage 6: timed requests,
-                workloads, resumable benchmark, comparisons), quality_table.py (stage 6)
+                workloads, resumable benchmark, comparisons, paired run order, heat soak,
+                decode-rate drift check), quality_table.py (stage 6)
   report/       charts.py, tax.py, extension.py, adaptation.py (stage 3), tuning.py (stage 4),
-                drafting.py (stage 5): Markdown reports with PNG charts
+                drafting.py (stage 5), benchmark.py (stage 6): Markdown reports with PNG charts
   data/         flores.py: FLORES download; urdu.py: Urdu Wikipedia training corpus
 tests/          pytest; fixtures/ holds tiny text samples; conftest.py has a fake llama.cpp folder
 tools/          llama.cpp release b12477 (converter and binaries), gitignored
 configs/        example YAML run configs
 notebooks/      Kaggle notebooks for GPU steps; they pip install this package and call it
 docs/           MkDocs site; roadmap.md and decisions.md are the source of truth for plans
+release/        Hub model cards, upload commands, release checklist, blog post draft (not on the site)
 data/, outputs/, reports/, tools/   local artifacts, gitignored
 ```
 

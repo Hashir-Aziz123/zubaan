@@ -22,7 +22,9 @@ Qwen3-1.7B, stock against zubaan, on a laptop CPU (Intel Core i5-8400H, 4 thread
 | Urdu time to first token, summarization (Q4_K_M) | 4.32 s | 1.85 s |
 | FLORES Urdu bits per character (lower is better) | 2.339 | 1.735 |
 
-The zubaan model answers Urdu 2.5x to 2.9x as fast as the stock model at the same quantization, with English speed unchanged. Speed is reported in words per second, not tokens per second, so the two tokenizers are compared fairly.
+The zubaan model answers Urdu 2.5x to 2.9x as fast as the stock model at the same quantization, with English speed unchanged. On vLLM (one T4), Urdu chat is 2.97x as fast with both models decoding at the same token rate. Speed is reported in words per second, not tokens per second, so the two tokenizers are compared fairly.
+
+The whole project in one page: [final report](https://github.com/Hashir-Aziz123/zubaan/blob/main/docs/reports/final-report/index.md). The benchmark in detail: [benchmark report](https://github.com/Hashir-Aziz123/zubaan/blob/main/docs/reports/benchmark/index.md).
 
 ## CLI
 
@@ -68,7 +70,7 @@ llama-server -m qwen3-1.7b-urdu-chat-Q4_K_M.gguf --jinja -c 4096
 ollama create qwen3-urdu-chat -f Modelfile
 ```
 
-Detailed guides for each stage are in [docs/](docs/index.md).
+Detailed guides for each stage are in [docs/](https://github.com/Hashir-Aziz123/zubaan/blob/main/docs/index.md).
 
 ## Development
 

@@ -6,6 +6,7 @@ nav:
   - Home: index.md
   - Roadmap: roadmap.md
   - Stage 1 usage: stage1-usage.md
+  - Stage 2 plan: stage2-plan.md
   - Stage 2 usage: stage2-usage.md
   - Stage 3 plan: stage3-plan.md
   - Stage 3 in plain words: stage3-story.md
@@ -16,10 +17,13 @@ nav:
   - Stage 5 plan: stage5-plan.md
   - Stage 5 usage: stage5-usage.md
   - Stage 6 plan: stage6-plan.md
+  - Stage 6 usage: stage6-usage.md
   - Decisions: decisions.md
   - Reports:
+      - "Final report: the whole story": reports/final-report/index.md
       - The Urdu language tax: reports/urdu-language-tax/index.md
       - Tokenizer extension: reports/tokenizer-extension/index.md
+      - Benchmark: reports/benchmark/index.md
 markdown_extensions:
   - tables
   - admonition

@@ -89,13 +89,14 @@ Was Stage 4 before 2026-11-25. The target is the Stage 4 model. Plan (approved 2
 - [x] Acceptance and words per second before and after, Urdu versus English (chunk 7, 2026-12-02): on the laptop CPU n-gram makes Stage 4 Urdu 1.35x as fast (1.15x without loops); the distilled drafter gives no CPU speedup (1.02x) but on vLLM saves the most target passes (2.46 Urdu words per pass, stock pair 0.83); Urdu/English words per second 0.41 (stock pair) to 1.30. Replies change at Q4_K_M and on vLLM from kernel batch variance, not the drafters
 - [x] Drafter GGUF (Q8_0, Q4_K_M) with the parity check, serving commands, `docs/stage5-usage.md`, report section (chunk 8)
 
-## Stage 6: bench and release (2 weeks)
+## Stage 6: bench and release (done 2026-12-03, publishing waits for the author)
 
 Was Stage 5 before 2026-11-25. Plan (approved 2026-12-02): `docs/stage6-plan.md`.
 
 - [x] Benchmark runner (`zubaan bench run`): words per second with prefill, TTFT, reading speed (prompt words / TTFT), prompt tokens per word, paired comparisons against the same model without a drafter and against the stock model, drift repeat; resumable (chunks 1 and 2, 2026-12-02)
 - [x] Quality table next to speed (`zubaan bench quality`, chunk 3), including the stock Q4_K_M's quantization cost
 - [x] llama.cpp on CPU (laptop, chunk 4, 2026-12-02): Stage 4 answers Urdu 2.45x to 2.92x as fast as the stock Qwen3-1.7B at the same quantization (words per second), English unchanged; Urdu prompt tokens per word 3.25 to 1.41
-- [ ] vLLM at 1, 4 and 16 requests in flight on Kaggle (chunk 5, notebook 23 written, to run)
-- [ ] Final report (chunk 6)
-- [ ] Docs site, PyPI release, blog post (chunk 7, only with the author's go-ahead)
+- [x] vLLM at 1, 4 and 16 requests in flight on Kaggle (chunk 5, 2026-12-03): Urdu chat at one request in flight 2.97x, both models at the same token rate; the other ratios include GPU drift, found by the English decode-rate check. Notebook 23 rewritten (both models at once, alternating, prefix cache off); rerun optional
+- [x] Final report (chunk 6): `docs/reports/final-report/` and `zubaan report bench` (`docs/reports/benchmark/`)
+- [x] Release prepared (chunk 7): docs site (`mkdocs build --strict`, a Pages workflow started by hand), package 0.1.0 built and checked, Hub decision and model cards, blog post draft, all in `release/`
+- [ ] Publish: PyPI (TestPyPI first), the two Hub repositories, the docs site, the blog post. Each only with the author's go-ahead (`release/README.md`)
