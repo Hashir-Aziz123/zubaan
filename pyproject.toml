@@ -1,6 +1,6 @@
 [project]
 name = "zubaan"
-version = "0.0.1"
+version = "0.1.0"
 description = "Measure and remove the inference tax that non-English languages pay: tokenizer extension, matching speculative decoding drafters, and deployable exports."
 readme = "README.md"
 license = "Apache-2.0"
@@ -8,9 +8,18 @@ requires-python = ">=3.10"
 authors = [{ name = "Alyan Ahmed Memon" }]
 keywords = ["llm", "tokenizer", "speculative-decoding", "urdu", "inference", "gguf", "vllm"]
 classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Natural Language :: Urdu",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
-    "Development Status :: 2 - Pre-Alpha",
+    "Topic :: Text Processing :: Linguistic",
 ]
 # Core dependencies stay light so the CLI installs fast on CPU-only machines.
 dependencies = [
@@ -47,16 +56,21 @@ export = [
     "safetensors>=0.4",
     "sentencepiece>=0.2",
 ]
-# Stage 5: benchmarking running servers.
+# Stages 5 and 6: benchmarking running servers. The clients use only the standard library;
+# matplotlib draws the charts. (zubaan bench prompts also needs the audit extra for datasets.)
 bench = [
-    "openai>=1.40",
-    "httpx>=0.27",
     "matplotlib>=3.8",
 ]
 # Charts for reports.
 report = ["matplotlib>=3.8"]
 docs = ["mkdocs-material>=9.5"]
 all = ["zubaan[train,bench,report,docs,export]"]
+
+[project.urls]
+Homepage = "https://github.com/Hashir-Aziz123/zubaan"
+Repository = "https://github.com/Hashir-Aziz123/zubaan"
+Documentation = "https://github.com/Hashir-Aziz123/zubaan/tree/main/docs"
+Issues = "https://github.com/Hashir-Aziz123/zubaan/issues"
 
 [project.scripts]
 zubaan = "zubaan.cli:app"
@@ -77,6 +91,11 @@ packages = ["src/zubaan"]
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+
+[tool.ruff.format]
+# Notebooks are written by notebooks/make_NN_notebook.py (formatted there; a reformatted notebook
+# would differ from its generator), and Markdown code blocks are documentation, not code.
+exclude = ["notebooks/*.ipynb", "*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
