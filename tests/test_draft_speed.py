@@ -149,6 +149,8 @@ def test_server_commands():
     assert cmd[cmd.index("--tensor-parallel-size") + 1] == "1"
     assert json.loads(cmd[cmd.index("--speculative-config") + 1])["method"] == "ngram"
     assert "--speculative-config" not in vllm_command("m", "s")
+    tail = vllm_command("m", "s", None, 4096, 0.45, 8001, ["--no-enable-prefix-caching"])
+    assert tail[-1] == "--no-enable-prefix-caching" and tail[tail.index("--port") + 1] == "8001"
 
     c = llama_server_spec_command("srv", "t.gguf", "a", draft_gguf="d.gguf", draft_max=4)
     assert c[c.index("-md") + 1] == "d.gguf" and c[c.index("--spec-type") + 1] == "draft-simple"

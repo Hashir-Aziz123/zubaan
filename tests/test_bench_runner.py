@@ -186,3 +186,70 @@ def test_throughput_rows():
     assert rows[0]["throughput_words_per_second"] == pytest.approx(15.0)
     assert rows[0]["concurrency"] == 4 and rows[0]["clocks_sm_median"] == 990
     assert "| stage4 | chat_c4 | 4 | 2 | 4.0 | 15.0 |" in throughput_markdown(rows)
+
+
+def test_interleave_langs_alternates_and_keeps_each_order():
+    from zubaan.bench.runner import interleave_langs, workload_items
+
+    msg = ({"role": "user", "content": "x"},)
+    items = [BenchItem(i, i[0] == "u" and "urd" or "eng", msg) for i in ("u1", "u2", "u3", "e1")]
+    assert [i.id for i in interleave_langs(items)] == ["u1", "e1", "u2", "u3"]
+    assert interleave_langs([]) == []
+    w = BenchWorkload(name="c", kind="chat", order="interleave")
+    sent, _ = workload_items(w)
+    assert [i.lang for i in sent[:4]] == ["urd", "eng", "urd", "eng"]
+    assert sorted(i.id for i in sent) == sorted(i.id for i in workload_items(
+        BenchWorkload(name="c", kind="chat"))[0])  # fmt: skip
+    with pytest.raises(ValueError, match="file or interleave"):
+        BenchWorkload(name="c", kind="chat", order="shuffle")
+
+
+def test_bench_key_leaves_out_the_default_order(tmp_path):
+    from zubaan.bench.runner import bench_key
+
+    cfg = _cfg(tmp_path, tmp_path / "sum.jsonl")
+    w = cfg.workloads[0]
+    assert "order" not in bench_key(cfg, cfg.setups[0], w)["workload"]  # old results still match
+    w2 = w.model_copy(update={"order": "interleave"})
+    assert bench_key(cfg, cfg.setups[0], w2)["workload"]["order"] == "interleave"
+
+
+def test_run_order_alternates_setups_per_workload():
+    from zubaan.bench.runner import run_order
+
+    assert run_order(["a", "b"], ["w1", "w2", "w3"]) == [
+        ("a", "w1"), ("b", "w1"), ("b", "w2"), ("a", "w2"), ("a", "w3"), ("b", "w3")]  # fmt: skip
+    assert run_order(["a", "b"], ["w1", "w2"], paired=False) == [
+        ("a", "w1"), ("a", "w2"), ("b", "w1"), ("b", "w2")]  # fmt: skip
+
+
+def test_heat_soak_generates_until_the_time_is_up():
+    from zubaan.bench.runner import heat_soak
+
+    t = [0.0]
+    bodies = []
+
+    def clock():
+        return t[0]
+
+    def stream(url, body, timeout):
+        bodies.append(body)
+        t[0] += 1.0
+        yield from sse("a b")(url, body, timeout)
+
+    out = heat_soak("http://x", "m", 5.0, concurrency=1, stream=stream, clock=clock)
+    assert out["requests"] == 5 and out["concurrency"] == 1
+    assert bodies[0]["temperature"] == 0.0 and bodies[0]["max_tokens"] == 512
+    with pytest.raises(ValueError, match="positive"):
+        heat_soak("http://x", "m", 0)
+
+
+def test_decode_token_rows_worked_example():
+    from zubaan.bench.runner import decode_token_markdown, decode_token_rows
+
+    # (completion tokens - 1) summed over decode seconds summed: (21 - 1 + 41 - 1) / (1 + 2) = 20
+    a = dict(rec("a", "eng", 21, 1.5, 0.5), completion_tokens=21)
+    b = dict(rec("b", "eng", 41, 2.5, 0.5), completion_tokens=41)
+    rows = decode_token_rows({("stage4", "w"): {"records": [a, b]}})
+    assert len(rows) == 1 and rows[0]["decode_tokens_per_second"] == pytest.approx(20.0)
+    assert "| stage4 | w | eng | 2 | 62 | 20.0 |" in decode_token_markdown(rows)

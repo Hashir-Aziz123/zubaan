@@ -620,6 +620,11 @@ class BenchWorkload(BaseModel):
     language. ``kind`` items: a JSONL file of prepared items (``zubaan bench prompts`` writes the
     summarization set). Temperature 0 is greedy; otherwise each request gets the seed ``seed``
     plus a fixed number derived from its id, so a rerun sends the same requests.
+
+    ``order`` interleave alternates the reply languages (Urdu, English, Urdu, ...; the rest of
+    the longer list at the end). The chat check lists every Urdu prompt before the English ones,
+    so on a GPU that slows down as it heats up, file order times all English replies at the
+    hottest point (notebook 23, first run).
     """
 
     name: str = Field(pattern=r"^[A-Za-z0-9_.-]+$", description="Name, part of result file names")
@@ -635,11 +640,17 @@ class BenchWorkload(BaseModel):
     seed: int = 0
     enable_thinking: bool = False
     concurrency: int = Field(default=1, ge=1, description="Requests in flight at once")
+    order: str = Field(
+        default="file",
+        description="file: the prompt file's order | interleave: alternate the reply languages",
+    )
 
     @model_validator(mode="after")
     def _check_kind(self) -> BenchWorkload:
         if self.kind not in ("chat", "items"):
             raise ValueError("kind must be chat or items")
+        if self.order not in ("file", "interleave"):
+            raise ValueError("order must be file or interleave")
         if self.kind == "items" and self.items is None:
             raise ValueError(f"{self.name}: kind items needs an items file")
         return self

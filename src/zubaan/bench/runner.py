@@ -149,8 +149,29 @@ def load_items(path: Path) -> tuple[list[BenchItem], dict]:
     return items, meta
 
 
+def interleave_langs(items: Sequence[BenchItem]) -> list[BenchItem]:
+    """The items with their reply languages alternated, each language in its own order: with
+    Urdu u1 u2 u3 and English e1, gives u1 e1 u2 u3. Languages take turns in the order they
+    first appear."""
+    by_lang: dict[str, list[BenchItem]] = {}
+    for i in items:
+        by_lang.setdefault(i.lang, []).append(i)
+    queues = list(by_lang.values())
+    out: list[BenchItem] = []
+    for k in range(max((len(q) for q in queues), default=0)):
+        out += [q[k] for q in queues if k < len(q)]
+    return out
+
+
 def workload_items(w) -> tuple[list[BenchItem], dict]:
-    """The items of a ``BenchWorkload`` and their description."""
+    """The items of a ``BenchWorkload`` in the order they are sent, and their description."""
+    items, meta = _workload_items(w)
+    if getattr(w, "order", "file") == "interleave":
+        items = interleave_langs(items)
+    return items, meta
+
+
+def _workload_items(w) -> tuple[list[BenchItem], dict]:
     if w.kind == "chat":
         return chat_items(w.prompts, w.per_lang)
     items, meta = load_items(w.items)
@@ -276,6 +297,97 @@ def run_workload(
     }
 
 
+def run_order(labels: Sequence[str], workloads: Sequence, paired: bool = True) -> list[tuple]:
+    """The (setup label, workload) pairs in the order to run them.
+
+    ``paired``: every setup runs each workload before the next workload starts, and the setup
+    order flips from one workload to the next (A B, B A, A B, ...), so a GPU or CPU that drifts
+    as it warms up treats no setup better on average. Needs all setups served at once.
+    Otherwise each setup runs all its workloads in turn (one server at a time).
+    """
+    if not paired:
+        return [(label, w) for label in labels for w in workloads]
+    out = []
+    for k, w in enumerate(workloads):
+        out += [(label, w) for label in (labels if k % 2 == 0 else list(reversed(labels)))]
+    return out
+
+
+SOAK_PROMPT = (
+    {"role": "user", "content": "Write a long, detailed essay about the history of the city of "
+     "Lahore, from its founding to the present day."},
+)  # fmt: skip
+
+
+def heat_soak(
+    base_url: str,
+    model: str,
+    seconds: float,
+    concurrency: int = 4,
+    max_tokens: int = 512,
+    stream: Stream = http_stream,
+    clock: Callable[[], float] = time.monotonic,
+) -> dict:
+    """Keep the server generating for about ``seconds`` before a measurement, so it starts at
+    the clock and temperature it settles at under load and not cold (a T4 at its power cap
+    slowed from about 1,040 to 660 MHz within three minutes in notebook 23's first run).
+    ``concurrency`` requests at a time, greedy, thinking off; nothing is recorded but counts.
+    """
+    if seconds <= 0:
+        raise ValueError("seconds must be positive")
+    sampling = Sampling(temperature=0.0, top_p=1.0, max_tokens=max_tokens)
+    body = chat_body(model, SOAK_PROMPT, sampling, False)
+    end = clock() + seconds
+
+    def loop(_: int) -> int:
+        n = 0
+        while clock() < end:
+            stream_chat(base_url, body, stream=stream)
+            n += 1
+        return n
+
+    t0 = clock()
+    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+        n = sum(pool.map(loop, range(concurrency)))
+    return {"requests": n, "seconds": round(clock() - t0, 1), "concurrency": concurrency}
+
+
+def decode_token_rows(results: dict[tuple[str, str], dict]) -> list[dict]:
+    """Decode tokens per second per setup, workload and reply language: (completion tokens - 1)
+    summed / decode seconds summed. Tokens, not words, on purpose: it is the check on the
+    hardware, not a result. Two models with the same architecture and the same English
+    tokenizer should decode English at the same rate; a gap there is drift, not a speedup."""
+    rows = []
+    for (label, wname), res in results.items():
+        for lang in LANGS:
+            rs = [r for r in res["records"] if r["lang"] == lang and r.get("decode_s")
+                  and r.get("completion_tokens")]  # fmt: skip
+            if not rs:
+                continue
+            toks = sum(r["completion_tokens"] - 1 for r in rs)
+            rows.append({
+                "setup": label, "workload": wname, "lang": lang, "n": len(rs),
+                "completion_tokens": sum(r["completion_tokens"] for r in rs),
+                "decode_tokens_per_second": _sum_ratio(toks, sum(r["decode_s"] for r in rs)),
+            })  # fmt: skip
+    return rows
+
+
+def decode_token_markdown(rows: Sequence[dict]) -> str:
+    """``decode_token_rows`` as a Markdown table."""
+    lines = [
+        "| Setup | Workload | Language | n | Reply tokens | Decode tokens/s |",
+        "| --- | --- | --- | ---: | ---: | ---: |",
+    ]
+    for r in rows:
+        v = r["decode_tokens_per_second"]
+        lines.append(
+            f"| {r['setup']} | {r['workload']} | {r['lang']} | {r['n']} "
+            f"| {r['completion_tokens']} | {'' if v is None else f'{v:.1f}'} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
 # the whole benchmark -----------------------------------------------------------------------------
 
 
@@ -288,8 +400,11 @@ def bench_key(cfg, setup, w) -> dict:
     s = setup.model_dump(mode="json")
     s.pop("label")
     s.pop("baseline")
+    wd = w.model_dump(mode="json")
+    if wd.get("order") == "file":
+        wd.pop("order")  # the default, absent from results saved before the option existed
     shared = {k: getattr(cfg, k) for k in ("threads", "ctx_size", "warmup", "server_args")}
-    return {"setup": s, "workload": w.model_dump(mode="json"), **shared,
+    return {"setup": s, "workload": wd, **shared,
             "llama_cpp_dir": str(cfg.llama_cpp_dir)}  # fmt: skip
 
 

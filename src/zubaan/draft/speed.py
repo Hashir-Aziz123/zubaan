@@ -292,19 +292,21 @@ def vllm_command(
     max_model_len: int = 4096,
     gpu_memory_utilization: float = 0.85,
     port: int = 8000,
+    extra: Sequence[str] = (),
 ) -> list[str]:
     """``vllm serve`` on one T4 (float16, no reasoning parser), optionally with a drafter.
 
     ``speculative`` is vLLM's ``--speculative-config``, for example
     ``{"method": "draft_model", "model": path, "num_speculative_tokens": 3}`` or
-    ``{"method": "ngram", "num_speculative_tokens": 3, "prompt_lookup_max": 4}``.
+    ``{"method": "ngram", "num_speculative_tokens": 3, "prompt_lookup_max": 4}``. ``extra`` is
+    appended as is, for example ``["--no-enable-prefix-caching"]``.
     """
     from zubaan.tune.generate import teacher_serve_command
 
     cmd = teacher_serve_command(model, served_name, 1, max_model_len, gpu_memory_utilization, port)
     if speculative:
         cmd += ["--speculative-config", json.dumps(speculative)]
-    return cmd
+    return cmd + list(extra)
 
 
 def llama_server_spec_command(
